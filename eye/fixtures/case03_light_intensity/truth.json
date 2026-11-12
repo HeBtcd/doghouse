@@ -1,0 +1,111 @@
+{
+  "must": [
+    {
+      "who": "Lit",
+      "in": "light/Spot",
+      "how": "brighter"
+    }
+  ],
+  "may": [
+    {
+      "who": "Lit",
+      "in": "color",
+      "how": "brighter"
+    },
+    {
+      "who": "Lit",
+      "in": "color",
+      "how": "cooler"
+    },
+    {
+      "who": "Lit",
+      "in": "color",
+      "how": "hue"
+    },
+    {
+      "who": "Lit",
+      "in": "color",
+      "how": "warmer"
+    },
+    {
+      "who": "Lit",
+      "in": "linear",
+      "how": "brighter"
+    },
+    {
+      "who": "Lit",
+      "in": "linear",
+      "how": "cooler"
+    },
+    {
+      "who": "Lit",
+      "in": "linear",
+      "how": "hue"
+    },
+    {
+      "who": "Lit",
+      "in": "linear",
+      "how": "warmer"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "color",
+      "how": "brighter"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "color",
+      "how": "cooler"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "color",
+      "how": "hue"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "color",
+      "how": "warmer"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "linear",
+      "how": "brighter"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "linear",
+      "how": "cooler"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "linear",
+      "how": "hue"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "linear",
+      "how": "warmer"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "light/Spot",
+      "how": "brighter"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "light/Spot",
+      "how": "cooler"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "light/Spot",
+      "how": "hue"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "light/Spot",
+      "how": "warmer"
+    }
+  ]
+}

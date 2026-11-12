@@ -1,0 +1,31 @@
+{
+  "Under": {
+    "area": 14400,
+    "dominant": [
+      "light/Lamp"
+    ]
+  },
+  "Block": {
+    "area": 28800,
+    "dominant": [
+      "light/Lamp"
+    ]
+  },
+  "Ball": {
+    "area": 11289,
+    "dominant": [
+      "light/Ambient",
+      "light/Lamp"
+    ]
+  },
+  "Far": {
+    "area": 4900,
+    "dominant": [
+      "light/Ambient"
+    ]
+  },
+  "(空)": {
+    "area": 171011,
+    "dominant": []
+  }
+}

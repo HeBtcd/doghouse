@@ -1,0 +1,101 @@
+{
+  "eye": "ygiah-eye/1",
+  "engine": "flat/1",
+  "device": "cpu",
+  "state": "flat#cam",
+  "world": "sha256:8ad1582b379cbf93ddb57f6bad946d35300093b44a503ecb8a4b7bfb4c77474b",
+  "version": "base",
+  "size": [
+    640,
+    360
+  ],
+  "sampling": {
+    "seed": 1,
+    "spp": 1,
+    "frame": 0
+  },
+  "buffers": {
+    "color": {
+      "file": "color.png",
+      "space": "display"
+    },
+    "linear": {
+      "file": "linear.exr",
+      "space": "linear"
+    },
+    "id": {
+      "file": "id.png",
+      "names": "ids.json"
+    },
+    "albedo": {
+      "file": "albedo.exr",
+      "space": "linear"
+    },
+    "emission": {
+      "file": "emission.exr",
+      "space": "linear"
+    },
+    "light/Ambient": {
+      "file": "light_Ambient.exr",
+      "space": "linear"
+    },
+    "light/Lamp": {
+      "file": "light_Lamp.exr",
+      "space": "linear"
+    },
+    "layer": {
+      "file": "layer.exr",
+      "space": "linear"
+    },
+    "layer/bg": {
+      "file": "layer_bg.exr",
+      "space": "linear"
+    },
+    "layer/fg": {
+      "file": "layer_fg.exr",
+      "space": "linear"
+    }
+  },
+  "compose": [
+    {
+      "into": "linear",
+      "op": "sum",
+      "of": [
+        "light/Ambient",
+        "light/Lamp",
+        "emission"
+      ]
+    },
+    {
+      "into": "layer",
+      "op": "over",
+      "of": [
+        "layer/bg",
+        "layer/fg"
+      ]
+    }
+  ],
+  "sources": {
+    "Under": [
+      "scene.json#/entities/0"
+    ],
+    "Block": [
+      "scene.json#/entities/1"
+    ],
+    "Ball": [
+      "scene.json#/entities/2"
+    ],
+    "Far": [
+      "scene.json#/entities/3"
+    ],
+    "light/Ambient": [
+      "scene.json#/lights/0"
+    ],
+    "light/Lamp": [
+      "scene.json#/lights/1"
+    ],
+    "post": [
+      "scene.json#/post"
+    ]
+  }
+}

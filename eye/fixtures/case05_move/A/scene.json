@@ -1,0 +1,139 @@
+{
+  "size": [
+    640,
+    360
+  ],
+  "layers": [
+    "bg",
+    "fg"
+  ],
+  "state": "flat#cam",
+  "version": "base",
+  "world": {
+    "id": "move"
+  },
+  "entities": [
+    {
+      "name": "Under",
+      "layer": "bg",
+      "z": 0,
+      "shape": "rect",
+      "rect": [
+        100,
+        120,
+        340,
+        300
+      ],
+      "albedo": [
+        0.6,
+        0.3,
+        0.3
+      ],
+      "emission": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Block",
+      "layer": "fg",
+      "z": 0,
+      "shape": "rect",
+      "rect": [
+        100,
+        120,
+        260,
+        300
+      ],
+      "albedo": [
+        0.3,
+        0.6,
+        0.3
+      ],
+      "emission": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Ball",
+      "layer": "bg",
+      "z": 0,
+      "shape": "circle",
+      "center": [
+        520,
+        200
+      ],
+      "radius": 60,
+      "albedo": [
+        0.2,
+        0.5,
+        0.8
+      ],
+      "emission": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Far",
+      "layer": "bg",
+      "z": 0,
+      "shape": "rect",
+      "rect": [
+        560,
+        20,
+        630,
+        90
+      ],
+      "albedo": [
+        0.5,
+        0.4,
+        0.3
+      ],
+      "emission": [
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "lights": [
+    {
+      "name": "Ambient",
+      "type": "ambient",
+      "color": [
+        1,
+        1,
+        1
+      ],
+      "intensity": 0.35
+    },
+    {
+      "name": "Lamp",
+      "type": "point",
+      "position": [
+        320,
+        200
+      ],
+      "color": [
+        1,
+        0.95,
+        0.9
+      ],
+      "intensity": 1.4,
+      "radius": 420
+    }
+  ],
+  "post": {
+    "vignette": 0.0,
+    "tonemap": "reinhard"
+  },
+  "noise": {
+    "spp": 1,
+    "seed": 1
+  }
+}

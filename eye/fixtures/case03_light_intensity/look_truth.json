@@ -1,0 +1,16 @@
+{
+  "Lit": {
+    "area": 32000,
+    "dominant": [
+      "light/Spot"
+    ]
+  },
+  "Far": {
+    "area": 32000,
+    "dominant": []
+  },
+  "(空)": {
+    "area": 166400,
+    "dominant": []
+  }
+}

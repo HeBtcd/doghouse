@@ -1,0 +1,616 @@
+{
+  "must": [
+    {
+      "who": "Under",
+      "in": "id",
+      "how": "revealed"
+    },
+    {
+      "who": "Block",
+      "in": "id",
+      "how": "moved"
+    }
+  ],
+  "may": [
+    {
+      "who": "Under",
+      "in": "color",
+      "how": "brighter"
+    },
+    {
+      "who": "Under",
+      "in": "color",
+      "how": "cooler"
+    },
+    {
+      "who": "Under",
+      "in": "color",
+      "how": "darker"
+    },
+    {
+      "who": "Under",
+      "in": "color",
+      "how": "hue"
+    },
+    {
+      "who": "Under",
+      "in": "color",
+      "how": "warmer"
+    },
+    {
+      "who": "Under",
+      "in": "linear",
+      "how": "brighter"
+    },
+    {
+      "who": "Under",
+      "in": "linear",
+      "how": "cooler"
+    },
+    {
+      "who": "Under",
+      "in": "linear",
+      "how": "darker"
+    },
+    {
+      "who": "Under",
+      "in": "linear",
+      "how": "hue"
+    },
+    {
+      "who": "Under",
+      "in": "linear",
+      "how": "warmer"
+    },
+    {
+      "who": "Under",
+      "in": "albedo",
+      "how": "brighter"
+    },
+    {
+      "who": "Under",
+      "in": "albedo",
+      "how": "cooler"
+    },
+    {
+      "who": "Under",
+      "in": "albedo",
+      "how": "darker"
+    },
+    {
+      "who": "Under",
+      "in": "albedo",
+      "how": "hue"
+    },
+    {
+      "who": "Under",
+      "in": "albedo",
+      "how": "warmer"
+    },
+    {
+      "who": "Under",
+      "in": "emission",
+      "how": "brighter"
+    },
+    {
+      "who": "Under",
+      "in": "emission",
+      "how": "cooler"
+    },
+    {
+      "who": "Under",
+      "in": "emission",
+      "how": "darker"
+    },
+    {
+      "who": "Under",
+      "in": "emission",
+      "how": "hue"
+    },
+    {
+      "who": "Under",
+      "in": "emission",
+      "how": "warmer"
+    },
+    {
+      "who": "Under",
+      "in": "light/Ambient",
+      "how": "brighter"
+    },
+    {
+      "who": "Under",
+      "in": "light/Ambient",
+      "how": "cooler"
+    },
+    {
+      "who": "Under",
+      "in": "light/Ambient",
+      "how": "darker"
+    },
+    {
+      "who": "Under",
+      "in": "light/Ambient",
+      "how": "hue"
+    },
+    {
+      "who": "Under",
+      "in": "light/Ambient",
+      "how": "warmer"
+    },
+    {
+      "who": "Under",
+      "in": "light/Lamp",
+      "how": "brighter"
+    },
+    {
+      "who": "Under",
+      "in": "light/Lamp",
+      "how": "cooler"
+    },
+    {
+      "who": "Under",
+      "in": "light/Lamp",
+      "how": "darker"
+    },
+    {
+      "who": "Under",
+      "in": "light/Lamp",
+      "how": "hue"
+    },
+    {
+      "who": "Under",
+      "in": "light/Lamp",
+      "how": "warmer"
+    },
+    {
+      "who": "Under",
+      "in": "layer",
+      "how": "brighter"
+    },
+    {
+      "who": "Under",
+      "in": "layer",
+      "how": "cooler"
+    },
+    {
+      "who": "Under",
+      "in": "layer",
+      "how": "darker"
+    },
+    {
+      "who": "Under",
+      "in": "layer",
+      "how": "hue"
+    },
+    {
+      "who": "Under",
+      "in": "layer",
+      "how": "warmer"
+    },
+    {
+      "who": "Under",
+      "in": "layer/fg",
+      "how": "brighter"
+    },
+    {
+      "who": "Under",
+      "in": "layer/fg",
+      "how": "cooler"
+    },
+    {
+      "who": "Under",
+      "in": "layer/fg",
+      "how": "darker"
+    },
+    {
+      "who": "Under",
+      "in": "layer/fg",
+      "how": "hue"
+    },
+    {
+      "who": "Under",
+      "in": "layer/fg",
+      "how": "warmer"
+    },
+    {
+      "who": "Block",
+      "in": "color",
+      "how": "brighter"
+    },
+    {
+      "who": "Block",
+      "in": "color",
+      "how": "cooler"
+    },
+    {
+      "who": "Block",
+      "in": "color",
+      "how": "darker"
+    },
+    {
+      "who": "Block",
+      "in": "color",
+      "how": "hue"
+    },
+    {
+      "who": "Block",
+      "in": "color",
+      "how": "warmer"
+    },
+    {
+      "who": "Block",
+      "in": "linear",
+      "how": "brighter"
+    },
+    {
+      "who": "Block",
+      "in": "linear",
+      "how": "cooler"
+    },
+    {
+      "who": "Block",
+      "in": "linear",
+      "how": "darker"
+    },
+    {
+      "who": "Block",
+      "in": "linear",
+      "how": "hue"
+    },
+    {
+      "who": "Block",
+      "in": "linear",
+      "how": "warmer"
+    },
+    {
+      "who": "Block",
+      "in": "albedo",
+      "how": "brighter"
+    },
+    {
+      "who": "Block",
+      "in": "albedo",
+      "how": "cooler"
+    },
+    {
+      "who": "Block",
+      "in": "albedo",
+      "how": "darker"
+    },
+    {
+      "who": "Block",
+      "in": "albedo",
+      "how": "hue"
+    },
+    {
+      "who": "Block",
+      "in": "albedo",
+      "how": "warmer"
+    },
+    {
+      "who": "Block",
+      "in": "emission",
+      "how": "brighter"
+    },
+    {
+      "who": "Block",
+      "in": "emission",
+      "how": "cooler"
+    },
+    {
+      "who": "Block",
+      "in": "emission",
+      "how": "darker"
+    },
+    {
+      "who": "Block",
+      "in": "emission",
+      "how": "hue"
+    },
+    {
+      "who": "Block",
+      "in": "emission",
+      "how": "warmer"
+    },
+    {
+      "who": "Block",
+      "in": "light/Ambient",
+      "how": "brighter"
+    },
+    {
+      "who": "Block",
+      "in": "light/Ambient",
+      "how": "cooler"
+    },
+    {
+      "who": "Block",
+      "in": "light/Ambient",
+      "how": "darker"
+    },
+    {
+      "who": "Block",
+      "in": "light/Ambient",
+      "how": "hue"
+    },
+    {
+      "who": "Block",
+      "in": "light/Ambient",
+      "how": "warmer"
+    },
+    {
+      "who": "Block",
+      "in": "light/Lamp",
+      "how": "brighter"
+    },
+    {
+      "who": "Block",
+      "in": "light/Lamp",
+      "how": "cooler"
+    },
+    {
+      "who": "Block",
+      "in": "light/Lamp",
+      "how": "darker"
+    },
+    {
+      "who": "Block",
+      "in": "light/Lamp",
+      "how": "hue"
+    },
+    {
+      "who": "Block",
+      "in": "light/Lamp",
+      "how": "warmer"
+    },
+    {
+      "who": "Block",
+      "in": "layer",
+      "how": "brighter"
+    },
+    {
+      "who": "Block",
+      "in": "layer",
+      "how": "cooler"
+    },
+    {
+      "who": "Block",
+      "in": "layer",
+      "how": "darker"
+    },
+    {
+      "who": "Block",
+      "in": "layer",
+      "how": "hue"
+    },
+    {
+      "who": "Block",
+      "in": "layer",
+      "how": "warmer"
+    },
+    {
+      "who": "Block",
+      "in": "layer/fg",
+      "how": "brighter"
+    },
+    {
+      "who": "Block",
+      "in": "layer/fg",
+      "how": "cooler"
+    },
+    {
+      "who": "Block",
+      "in": "layer/fg",
+      "how": "darker"
+    },
+    {
+      "who": "Block",
+      "in": "layer/fg",
+      "how": "hue"
+    },
+    {
+      "who": "Block",
+      "in": "layer/fg",
+      "how": "warmer"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "color",
+      "how": "brighter"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "color",
+      "how": "cooler"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "color",
+      "how": "darker"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "color",
+      "how": "hue"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "color",
+      "how": "warmer"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "linear",
+      "how": "brighter"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "linear",
+      "how": "cooler"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "linear",
+      "how": "darker"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "linear",
+      "how": "hue"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "linear",
+      "how": "warmer"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "albedo",
+      "how": "brighter"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "albedo",
+      "how": "cooler"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "albedo",
+      "how": "darker"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "albedo",
+      "how": "hue"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "albedo",
+      "how": "warmer"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "emission",
+      "how": "brighter"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "emission",
+      "how": "cooler"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "emission",
+      "how": "darker"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "emission",
+      "how": "hue"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "emission",
+      "how": "warmer"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "light/Ambient",
+      "how": "brighter"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "light/Ambient",
+      "how": "cooler"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "light/Ambient",
+      "how": "darker"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "light/Ambient",
+      "how": "hue"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "light/Ambient",
+      "how": "warmer"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "light/Lamp",
+      "how": "brighter"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "light/Lamp",
+      "how": "cooler"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "light/Lamp",
+      "how": "darker"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "light/Lamp",
+      "how": "hue"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "light/Lamp",
+      "how": "warmer"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "layer",
+      "how": "brighter"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "layer",
+      "how": "cooler"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "layer",
+      "how": "darker"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "layer",
+      "how": "hue"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "layer",
+      "how": "warmer"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "layer/fg",
+      "how": "brighter"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "layer/fg",
+      "how": "cooler"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "layer/fg",
+      "how": "darker"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "layer/fg",
+      "how": "hue"
+    },
+    {
+      "who": "(\u7a7a)",
+      "in": "layer/fg",
+      "how": "warmer"
+    }
+  ]
+}

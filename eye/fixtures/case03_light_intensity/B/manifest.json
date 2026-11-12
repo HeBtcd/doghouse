@@ -1,0 +1,82 @@
+{
+  "eye": "ygiah-eye/1",
+  "engine": "flat/1",
+  "device": "cpu",
+  "state": "flat#cam",
+  "world": "sha256:65a05dc92e9b2e5b03cfc1a6d0eb398d055120a351264a5b39844aad251aafbf",
+  "version": "base",
+  "size": [
+    640,
+    360
+  ],
+  "sampling": {
+    "seed": 1,
+    "spp": 1,
+    "frame": 0
+  },
+  "buffers": {
+    "color": {
+      "file": "color.png",
+      "space": "display"
+    },
+    "linear": {
+      "file": "linear.exr",
+      "space": "linear"
+    },
+    "id": {
+      "file": "id.png",
+      "names": "ids.json"
+    },
+    "albedo": {
+      "file": "albedo.exr",
+      "space": "linear"
+    },
+    "emission": {
+      "file": "emission.exr",
+      "space": "linear"
+    },
+    "light/Spot": {
+      "file": "light_Spot.exr",
+      "space": "linear"
+    },
+    "layer": {
+      "file": "layer.exr",
+      "space": "linear"
+    },
+    "layer/bg": {
+      "file": "layer_bg.exr",
+      "space": "linear"
+    }
+  },
+  "compose": [
+    {
+      "into": "linear",
+      "op": "sum",
+      "of": [
+        "light/Spot",
+        "emission"
+      ]
+    },
+    {
+      "into": "layer",
+      "op": "over",
+      "of": [
+        "layer/bg"
+      ]
+    }
+  ],
+  "sources": {
+    "Lit": [
+      "scene.json#/entities/0"
+    ],
+    "Far": [
+      "scene.json#/entities/1"
+    ],
+    "light/Spot": [
+      "scene.json#/lights/0"
+    ],
+    "post": [
+      "scene.json#/post"
+    ]
+  }
+}

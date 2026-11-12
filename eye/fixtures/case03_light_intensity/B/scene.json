@@ -1,0 +1,85 @@
+{
+  "size": [
+    640,
+    360
+  ],
+  "layers": [
+    "bg"
+  ],
+  "state": "flat#cam",
+  "version": "base",
+  "world": {
+    "id": "local"
+  },
+  "entities": [
+    {
+      "name": "Lit",
+      "layer": "bg",
+      "z": 0,
+      "shape": "rect",
+      "rect": [
+        80,
+        80,
+        240,
+        280
+      ],
+      "albedo": [
+        0.8,
+        0.3,
+        0.3
+      ],
+      "emission": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Far",
+      "layer": "bg",
+      "z": 0,
+      "shape": "rect",
+      "rect": [
+        420,
+        80,
+        580,
+        280
+      ],
+      "albedo": [
+        0.3,
+        0.6,
+        0.4
+      ],
+      "emission": [
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "lights": [
+    {
+      "name": "Spot",
+      "type": "point",
+      "position": [
+        160,
+        180
+      ],
+      "color": [
+        1,
+        1,
+        1
+      ],
+      "intensity": 3.3000000000000003,
+      "radius": 150
+    }
+  ],
+  "post": {
+    "vignette": 0.0,
+    "tonemap": "reinhard"
+  },
+  "noise": {
+    "spp": 1,
+    "seed": 1
+  }
+}
