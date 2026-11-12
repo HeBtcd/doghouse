@@ -1,0 +1,91 @@
+{
+  "blocks": [
+    {
+      "name": "Ice",
+      "center": [3500, 0, -10],
+      "half": [6500, 7000, 10]
+    },
+    {
+      "name": "WallSouth",
+      "center": [3000, -3575, 1500],
+      "half": [300, 3425, 1500]
+    },
+    {
+      "name": "WallNorth",
+      "center": [3000, 3575, 1500],
+      "half": [300, 3425, 1500]
+    },
+    {
+      "name": "WallOverPipe",
+      "center": [3000, 0, 1610],
+      "half": [300, 150, 1390]
+    },
+    {
+      "name": "Tower",
+      "center": [2200, 1300, 600],
+      "half": [100, 100, 600]
+    },
+    {
+      "name": "ContainerA",
+      "center": [1400, 500, 130],
+      "half": [300, 120, 130]
+    },
+    {
+      "name": "ContainerB",
+      "center": [1900, -400, 130],
+      "half": [300, 120, 130]
+    },
+    {
+      "name": "ContainerC",
+      "center": [2450, 650, 130],
+      "half": [120, 300, 130]
+    },
+    {
+      "name": "Tent",
+      "center": [-350, 0, 100],
+      "half": [150, 200, 100]
+    },
+    {
+      "name": "StationBack",
+      "center": [6590, 0, 200],
+      "half": [10, 600, 200]
+    },
+    {
+      "name": "StationNorth",
+      "center": [6000, 590, 200],
+      "half": [600, 10, 200]
+    },
+    {
+      "name": "StationSouth",
+      "center": [6000, -590, 200],
+      "half": [600, 10, 200]
+    },
+    {
+      "name": "StationFrontNorth",
+      "center": [5410, 375, 200],
+      "half": [10, 225, 200]
+    },
+    {
+      "name": "StationFrontSouth",
+      "center": [5410, -375, 200],
+      "half": [10, 225, 200]
+    }
+  ],
+  "start": [0, 0, 200],
+  "camp": {
+    "center": [0, 0],
+    "half": [600, 600]
+  },
+  "loot": [6300, 0, 40],
+  "lights": [
+    {
+      "name": "Searchlight",
+      "lamp": [2200, 1300, 1300],
+      "reach": 1350,
+      "aimDegrees": -71,
+      "sweepDegrees": 50,
+      "periodTicks": 360,
+      "coneDegrees": 8
+    }
+  ]
+}

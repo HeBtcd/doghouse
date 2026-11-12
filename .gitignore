@@ -1,0 +1,8 @@
+bin/
+obj/
+__pycache__/
+node_modules/
+.cache/
+.claude/*
+!.claude/settings.json
+!.claude/hooks/

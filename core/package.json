@@ -1,0 +1,14 @@
+{
+  "name": "dog-core",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "laws": "node tools/laws.mjs .",
+    "check": "tsc --noEmit -p . && node tools/laws.mjs . && vitest run"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
+  }
+}

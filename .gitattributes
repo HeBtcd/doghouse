@@ -1,0 +1,2 @@
+# judge.lock 按字节哈希锁定文件：禁止任何行尾转换，否则 clone/checkout 后哈希全变
+* -text
