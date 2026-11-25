@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\dogrun\dog-fold\runtime\unity\Dog.Sim.cs" Link="Dog\Dog.Sim.cs" />
+    <Compile Include="..\..\..\dogrun\dog-fold\runtime\unity\Dog.Reconcile.cs" Link="Dog\Dog.Reconcile.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\dynamics\csharp\src\Dynamics.csproj" />
+    <ProjectReference Include="..\..\..\cadence\csharp\src\Cadence.csproj" />
+    <ProjectReference Include="..\..\..\ledger\csharp\src\Ledger.csproj" />
+    <ProjectReference Include="..\..\..\blackbox-spatial\csharp\src\BlackboxSpatial.csproj" />
+  </ItemGroup>
+</Project>

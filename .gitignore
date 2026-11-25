@@ -1,0 +1,11 @@
+# Build outputs
+bin/
+obj/
+build/
+**/bin/
+**/obj/
+**/build/
+*.user
+*.suo
+.vs/
+CMakeUserPresets.json
