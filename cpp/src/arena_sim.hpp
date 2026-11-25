@@ -11,11 +11,11 @@
 #include <string>
 #include <vector>
 
-namespace blackbox_arena {
+namespace dogpark {
 
 namespace detail_sim {
 
-inline std::uint64_t collect_owner_tags(const std::vector<cadence::PhaseEntry>& phases, std::string_view owner) {
+inline std::uint64_t collect_owner_tags(const std::vector<hertz::PhaseEntry>& phases, std::string_view owner) {
   std::uint64_t mask = 0ULL;
   for (const auto& p : phases) {
     if (p.owner == owner) {
@@ -25,7 +25,7 @@ inline std::uint64_t collect_owner_tags(const std::vector<cadence::PhaseEntry>& 
   return mask;
 }
 
-inline bool has_phase_id(const std::vector<cadence::PhaseEntry>& phases, std::string_view id) {
+inline bool has_phase_id(const std::vector<hertz::PhaseEntry>& phases, std::string_view id) {
   for (const auto& p : phases) {
     if (p.id == id) return true;
   }
@@ -42,13 +42,13 @@ inline std::vector<std::string> build_alive_owners(const FArenaState& state) {
   return owners;
 }
 
-inline std::vector<cadence::PhaseEntry> unpack_phases(const FFixedPhases12& packed) {
-  std::vector<cadence::PhaseEntry> list;
+inline std::vector<hertz::PhaseEntry> unpack_phases(const FFixedPhases12& packed) {
+  std::vector<hertz::PhaseEntry> list;
   list.reserve(12);
   for (int i = 0; i < 12; ++i) {
     const FPhaseSlot& s = packed.slots[i];
     if (s.active == 0) continue;
-    list.push_back(cadence::PhaseEntry{
+    list.push_back(hertz::PhaseEntry{
         arena_world::phase_id_str(s.id_code),
         arena_world::owner_str(s.owner_code),
         arena_world::phase_id_str(s.parent_code),
@@ -67,7 +67,7 @@ inline std::vector<cadence::PhaseEntry> unpack_phases(const FFixedPhases12& pack
   return list;
 }
 
-inline void pack_phases(const std::vector<cadence::PhaseEntry>& entries, FFixedPhases12& packed) {
+inline void pack_phases(const std::vector<hertz::PhaseEntry>& entries, FFixedPhases12& packed) {
   std::memset(&packed, 0, sizeof(packed));
   const std::size_t limit = std::min<std::size_t>(12, entries.size());
   for (std::size_t i = 0; i < limit; ++i) {
@@ -90,18 +90,18 @@ inline void pack_phases(const std::vector<cadence::PhaseEntry>& entries, FFixedP
   }
 }
 
-inline std::vector<cadence::InputEntry> unpack_inputs(const FFixedInputs4& packed) {
-  std::vector<cadence::InputEntry> list;
+inline std::vector<hertz::InputEntry> unpack_inputs(const FFixedInputs4& packed) {
+  std::vector<hertz::InputEntry> list;
   list.reserve(4);
   for (int i = 0; i < 4; ++i) {
     const FInputSlot& s = packed.slots[i];
     if (s.active == 0) continue;
-    list.push_back(cadence::InputEntry{arena_world::action_str(s.action_code), s.expire_tick});
+    list.push_back(hertz::InputEntry{arena_world::action_str(s.action_code), s.expire_tick});
   }
   return list;
 }
 
-inline void pack_inputs(const std::vector<cadence::InputEntry>& entries, FFixedInputs4& packed) {
+inline void pack_inputs(const std::vector<hertz::InputEntry>& entries, FFixedInputs4& packed) {
   std::memset(&packed, 0, sizeof(packed));
   const std::size_t limit = std::min<std::size_t>(4, entries.size());
   for (std::size_t i = 0; i < limit; ++i) {
@@ -112,7 +112,7 @@ inline void pack_inputs(const std::vector<cadence::InputEntry>& entries, FFixedI
   }
 }
 
-inline std::uint64_t mix_transitions_hash(std::uint64_t h, const std::vector<ledger::IntentTransition>& transitions) {
+inline std::uint64_t mix_transitions_hash(std::uint64_t h, const std::vector<valence::IntentTransition>& transitions) {
   constexpr std::uint64_t kFnvPrime = 1099511628211ULL;
   if (h == 0ULL) h = 14695981039346656037ULL;
   for (const auto& t : transitions) {
@@ -125,10 +125,10 @@ inline std::uint64_t mix_transitions_hash(std::uint64_t h, const std::vector<led
 }
 
 inline void apply_burn_pulse(FArenaState& state, std::string_view owner, const FArenaData& data) {
-  const std::vector<ledger::Intent> initial = {
+  const std::vector<valence::Intent> initial = {
       {"burn_pulse", "burn", "player", std::string(owner), data.burn_damage_per_pulse, data.damage_fire_mask, 0},
   };
-  const auto res = ledger::resolve_intents(initial, data.combat_interceptors, 4, 8);
+  const auto res = valence::resolve_intents(initial, data.combat_interceptors, 4, 8);
   for (const auto& r : res.resolved) {
     if (r.target == "enemy_0") state.e0.hp = std::max(0.0, state.e0.hp - r.amount);
     else if (r.target == "enemy_1") state.e1.hp = std::max(0.0, state.e1.hp - r.amount);
@@ -141,9 +141,9 @@ inline void apply_burn_pulse(FArenaState& state, std::string_view owner, const F
 
 inline void resolve_dash_slash_impact(
     FArenaState& state,
-    std::vector<cadence::PhaseEntry>& phases,
+    std::vector<hertz::PhaseEntry>& phases,
     const FArenaData& data) {
-  std::vector<ledger::Modifier> active_mods;
+  std::vector<valence::Modifier> active_mods;
   active_mods.reserve(2);
   for (const auto& m : data.player_modifiers) {
     if (m.id == "enchant_flat" && state.player.has_weapon_enchant == 0) continue;
@@ -151,10 +151,10 @@ inline void resolve_dash_slash_impact(
     active_mods.push_back(m);
   }
 
-  const auto slots = ledger::aggregate_slots(active_mods, "player", "attack_power", 2);
-  const double atk_power = ledger::eval_formula(state.player.base_attack_power, slots, data.attack_formula);
+  const auto slots = valence::aggregate_slots(active_mods, "player", "attack_power", 2);
+  const double atk_power = valence::eval_formula(state.player.base_attack_power, slots, data.attack_formula);
 
-  std::vector<ledger::Intent> intents;
+  std::vector<valence::Intent> intents;
   intents.reserve(3);
   bool hit_e0 = false;
   bool hit_e1 = false;
@@ -179,7 +179,7 @@ inline void resolve_dash_slash_impact(
 
   if (intents.empty()) return;
 
-  const auto res = ledger::resolve_intents(intents, data.combat_interceptors, 4, 16);
+  const auto res = valence::resolve_intents(intents, data.combat_interceptors, 4, 16);
   for (const auto& r : res.resolved) {
     if (r.kind == "damage") {
       if (r.target == "enemy_0") state.e0.hp = std::max(0.0, state.e0.hp - r.amount);
@@ -196,25 +196,25 @@ inline void resolve_dash_slash_impact(
   state.last_transition_hash = mix_transitions_hash(state.last_transition_hash, res.transitions);
 
   if (hit_e0) {
-    const auto intr = cadence::interrupt_phases(phases, "enemy_0", data.stun_exact_mask);
+    const auto intr = hertz::interrupt_phases(phases, "enemy_0", data.stun_exact_mask);
     phases = intr.entries;
     for (const auto& ev : intr.events) {
-      if (ev.event_type == cadence::PhaseEventType::Interrupted) {
+      if (ev.event_type == hertz::PhaseEventType::Interrupted) {
         state.channel_interrupt_cascade_count += 1;
       }
     }
-    const cadence::PhaseEntry stun0{"stun_e0", "enemy_0", "", "stun", "stunned", 0, 30, 0, 0, data.stun_implied_mask, 0ULL, 1, 1};
-    const cadence::PhaseEntry burn0{"burn_e0", "enemy_0", "", "burn", "ticking", 0, 60, 15, 0, data.cue_burn_mask, 0ULL, 1, 1};
-    phases = cadence::apply_phase(phases, stun0, cadence::ApplyPolicy::Refresh);
-    phases = cadence::apply_phase(phases, burn0, cadence::ApplyPolicy::Refresh);
+    const hertz::PhaseEntry stun0{"stun_e0", "enemy_0", "", "stun", "stunned", 0, 30, 0, 0, data.stun_implied_mask, 0ULL, 1, 1};
+    const hertz::PhaseEntry burn0{"burn_e0", "enemy_0", "", "burn", "ticking", 0, 60, 15, 0, data.cue_burn_mask, 0ULL, 1, 1};
+    phases = hertz::apply_phase(phases, stun0, hertz::ApplyPolicy::Refresh);
+    phases = hertz::apply_phase(phases, burn0, hertz::ApplyPolicy::Refresh);
   }
   if (hit_e1) {
-    const cadence::PhaseEntry burn1{"burn_e1", "enemy_1", "", "burn", "ticking", 0, 60, 15, 0, data.cue_burn_mask, 0ULL, 1, 1};
-    phases = cadence::apply_phase(phases, burn1, cadence::ApplyPolicy::Refresh);
+    const hertz::PhaseEntry burn1{"burn_e1", "enemy_1", "", "burn", "ticking", 0, 60, 15, 0, data.cue_burn_mask, 0ULL, 1, 1};
+    phases = hertz::apply_phase(phases, burn1, hertz::ApplyPolicy::Refresh);
   }
   if (hit_e2) {
-    const cadence::PhaseEntry burn2{"burn_e2", "enemy_2", "", "burn", "ticking", 0, 60, 15, 0, data.cue_burn_mask, 0ULL, 1, 1};
-    phases = cadence::apply_phase(phases, burn2, cadence::ApplyPolicy::Refresh);
+    const hertz::PhaseEntry burn2{"burn_e2", "enemy_2", "", "burn", "ticking", 0, 60, 15, 0, data.cue_burn_mask, 0ULL, 1, 1};
+    phases = hertz::apply_phase(phases, burn2, hertz::ApplyPolicy::Refresh);
   }
 }
 
@@ -388,17 +388,17 @@ struct FArenaSim : TDogLinearSim<FArenaState, FArenaCmd, FArenaData> {
     auto inputs = detail_sim::unpack_inputs(state.inputs);
 
     if (enemy_start_chan && state.e0.alive != 0) {
-      const cadence::PhaseEntry parent{
+      const hertz::PhaseEntry parent{
           "e0_chan", "enemy_0", "", "channel", "casting", 0, 100, 0, 0, 0ULL, data.stun_exact_mask, 1, 1};
-      const cadence::PhaseEntry child{
+      const hertz::PhaseEntry child{
           "e0_chan_aura", "enemy_0", "e0_chan", "channel_aura", "active", 0, 100, 0, 0, 0ULL, 0ULL, 1, 1};
-      phases = cadence::apply_phase(phases, parent, cadence::ApplyPolicy::Replace);
-      phases = cadence::apply_phase(phases, child, cadence::ApplyPolicy::Replace);
+      phases = hertz::apply_phase(phases, parent, hertz::ApplyPolicy::Replace);
+      phases = hertz::apply_phase(phases, child, hertz::ApplyPolicy::Replace);
     }
 
     if (slash) {
-      const cadence::InputEntry inp{"slash", state.tick + 15};
-      inputs = cadence::buffer_push(inputs, inp);
+      const hertz::InputEntry inp{"slash", state.tick + 15};
+      inputs = hertz::buffer_push(inputs, inp);
     }
 
     const std::uint64_t p_tags = detail_sim::collect_owner_tags(phases, "player");
@@ -411,48 +411,48 @@ struct FArenaSim : TDogLinearSim<FArenaState, FArenaCmd, FArenaData> {
     state.e2.tags_mask = e2_tags;
 
     if (enemy_try_cast && state.e0.alive != 0) {
-      const bool can_cast = ledger::matches_tags(e0_tags, 0ULL, 0ULL, data.stun_implied_mask);
+      const bool can_cast = valence::matches_tags(e0_tags, 0ULL, 0ULL, data.stun_implied_mask);
       if (!can_cast) {
         state.stun_blocked_cast_count += 1;
       }
     }
 
-    const bool player_can_cast = ledger::matches_tags(p_tags, 0ULL, 0ULL, data.stun_implied_mask);
+    const bool player_can_cast = valence::matches_tags(p_tags, 0ULL, 0ULL, data.stun_implied_mask);
     const bool on_cooldown = detail_sim::has_phase_id(phases, "p_dash_slash_cd");
     const bool in_skill = detail_sim::has_phase_id(phases, "p_dash_slash");
     if (player_can_cast && !on_cooldown && !in_skill) {
-      const auto consumed = cadence::buffer_consume(inputs, "slash", state.tick);
+      const auto consumed = hertz::buffer_consume(inputs, "slash", state.tick);
       inputs = consumed.inputs;
       if (consumed.consumed) {
         state.buffered_slash_consumed_count += slash ? 0 : 1;
-        const cadence::PhaseEntry skill_entry{
+        const hertz::PhaseEntry skill_entry{
             "p_dash_slash", "player", "", "dash_slash", "windup", 0, 4, 0, 0, data.skill_melee_mask, data.stun_exact_mask, 1, 1};
-        const cadence::PhaseEntry cd_entry{
+        const hertz::PhaseEntry cd_entry{
             "p_dash_slash_cd", "player", "", "cooldown", "active", 0, 20, 0, 0, 0ULL, 0ULL, 1, 1};
-        phases = cadence::apply_phase(phases, skill_entry, cadence::ApplyPolicy::Replace);
-        phases = cadence::apply_phase(phases, cd_entry, cadence::ApplyPolicy::Replace);
+        phases = hertz::apply_phase(phases, skill_entry, hertz::ApplyPolicy::Replace);
+        phases = hertz::apply_phase(phases, cd_entry, hertz::ApplyPolicy::Replace);
         state.skill_windup_count += 1;
       }
     }
-    inputs = cadence::buffer_prune(inputs, state.tick);
+    inputs = hertz::buffer_prune(inputs, state.tick);
 
     const auto alive_owners = detail_sim::build_alive_owners(state);
-    const auto step_res = cadence::step_phases(phases, data.stage_rules, alive_owners, 4);
+    const auto step_res = hertz::step_phases(phases, data.stage_rules, alive_owners, 4);
     phases = step_res.entries;
 
     bool trigger_dash_slash_impact = false;
     for (const auto& ev : step_res.events) {
-      if (ev.id == "p_dash_slash" && ev.event_type == cadence::PhaseEventType::Transitioned) {
+      if (ev.id == "p_dash_slash" && ev.event_type == hertz::PhaseEventType::Transitioned) {
         if (ev.next_stage == "active") {
           state.skill_active_count += 1;
           trigger_dash_slash_impact = true;
         } else if (ev.next_stage == "recovery") {
           state.skill_recovery_count += 1;
         }
-      } else if (ev.kind == "burn" && ev.event_type == cadence::PhaseEventType::Pulse) {
+      } else if (ev.kind == "burn" && ev.event_type == hertz::PhaseEventType::Pulse) {
         state.burn_pulse_count += 1;
         detail_sim::apply_burn_pulse(state, ev.owner, data);
-      } else if (ev.kind == "burn" && ev.event_type == cadence::PhaseEventType::Completed) {
+      } else if (ev.kind == "burn" && ev.event_type == hertz::PhaseEventType::Completed) {
         state.burn_completed_count += 1;
       }
     }
@@ -510,4 +510,4 @@ struct FArenaSim : TDogLinearSim<FArenaState, FArenaCmd, FArenaData> {
   }
 };
 
-}  // namespace blackbox_arena
+}  // namespace dogpark

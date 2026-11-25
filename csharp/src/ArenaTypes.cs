@@ -1,9 +1,9 @@
 #nullable enable
 using System;
 using System.Runtime.InteropServices;
-using BlackboxSpatial;
+using Kinematics;
 
-namespace BlackboxArena;
+namespace Dogpark;
 
 public static class ArenaIds
 {

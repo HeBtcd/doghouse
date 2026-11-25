@@ -2,8 +2,8 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using BlackboxArena;
-using BlackboxSpatial;
+using Dogpark;
+using Kinematics;
 using Dog.Sim;
 
 static class Program
@@ -105,14 +105,14 @@ static class Program
         Assert(state.SkillWindupCount >= 2 && state.SkillActiveCount >= 2 && state.SkillRecoveryCount >= 2,
             $"Expected >=2 full windup->active->recovery cycles, got {state.SkillWindupCount}/{state.SkillActiveCount}/{state.SkillRecoveryCount}");
         Assert(state.BufferedSlashConsumedCount >= 1,
-            $"Expected >=1 buffered slash consumed from Cadence input buffer, got {state.BufferedSlashConsumedCount}");
+            $"Expected >=1 buffered slash consumed from Hertz input buffer, got {state.BufferedSlashConsumedCount}");
         Assert(state.ChannelInterruptCascadeCount == 2,
             $"Expected 2 interrupted phases (parent+child channel cascade), got {state.ChannelInterruptCascadeCount}");
         Assert(state.StunBlockedCastCount >= 1,
             $"Expected >=1 cast blocked by Status.Debuff.Stun, got {state.StunBlockedCastCount}");
         Assert(state.TotalDamageDealt > 0.0, $"Expected TotalDamageDealt > 0, got {state.TotalDamageDealt}");
         Assert(state.TotalReflectedDamage > 0.0, $"Expected thorns reflection damage > 0, got {state.TotalReflectedDamage}");
-        Assert(state.IntentCueCount >= 4, $"Expected >=4 Ledger transition cues, got {state.IntentCueCount}");
+        Assert(state.IntentCueCount >= 4, $"Expected >=4 Valence transition cues, got {state.IntentCueCount}");
         Assert(state.BurnPulseCount >= 4, $"Expected >=4 Burn DOT pulses, got {state.BurnPulseCount}");
         Assert(state.BurnCompletedCount >= 1, $"Expected Burn DOT to expire and complete, got {state.BurnCompletedCount}");
 
@@ -256,7 +256,7 @@ static class Program
         VerifyMidpointFlatSnapshotSynctest(sim, data, log);
         VerifyReconcilerViewIsolation(sim, data, log);
 
-        Console.WriteLine("BLACKBOX-ARENA C# ALL E2E CHECKS PASSED");
+        Console.WriteLine("DOGPARK C# ALL E2E CHECKS PASSED");
         return 0;
     }
 }

@@ -1,11 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using BlackboxSpatial;
+using Kinematics;
 using Dog.Sim;
 using Dynamics;
 
-namespace BlackboxArena;
+namespace Dogpark;
 
 public readonly record struct CameraInput(Vec3 TargetPos, double DashKickX, double Dt);
 

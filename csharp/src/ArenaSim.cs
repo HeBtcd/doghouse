@@ -1,12 +1,12 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using BlackboxSpatial;
-using Cadence;
+using Kinematics;
+using Hertz;
 using Dog.Sim;
-using Ledger;
+using Valence;
 
-namespace BlackboxArena;
+namespace Dogpark;
 
 /// <summary>
 /// Pure deterministic 5-library composed simulation core.
@@ -108,7 +108,7 @@ public sealed class ArenaSim : ILinearSim<ArenaState, ArenaCommand, ArenaData>
             state.SwitchToggleTick = state.Tick;
         }
 
-        // 2. Unpack cadence phases & input buffer
+        // 2. Unpack hertz phases & input buffer
         var phases = UnpackPhases(in state.Phases);
         var inputs = UnpackInputs(in state.Inputs);
 
@@ -125,7 +125,7 @@ public sealed class ArenaSim : ILinearSim<ArenaState, ArenaCommand, ArenaData>
             phases = PhaseEngine.ApplyPhase(phases, in child, ApplyPolicy.Replace);
         }
 
-        // 4. Push slash into cadence input buffer if requested
+        // 4. Push slash into hertz input buffer if requested
         if (slash)
         {
             var inp = new InputEntry("slash", state.Tick + 15);
@@ -142,7 +142,7 @@ public sealed class ArenaSim : ILinearSim<ArenaState, ArenaCommand, ArenaData>
         state.E1.TagsMask = e1Tags;
         state.E2.TagsMask = e2Tags;
 
-        // 6. Enemy cast attempt blocked by Status.Debuff.Stun via Ledger TagBitset
+        // 6. Enemy cast attempt blocked by Status.Debuff.Stun via Valence TagBitset
         if (enemyTryCast && state.E0.Alive != 0)
         {
             bool canCast = TagBitset.MatchesTags(e0Tags, 0UL, 0UL, data.StunImpliedMask);
@@ -176,7 +176,7 @@ public sealed class ArenaSim : ILinearSim<ArenaState, ArenaCommand, ArenaData>
         }
         inputs = PhaseEngine.BufferPrune(inputs, state.Tick);
 
-        // 8. Step Cadence phases
+        // 8. Step Hertz phases
         var aliveOwners = BuildAliveOwners(in state);
         var stepRes = PhaseEngine.StepPhases(phases, data.StageRules, aliveOwners, 4);
         phases = stepRes.Entries;
@@ -246,7 +246,7 @@ public sealed class ArenaSim : ILinearSim<ArenaState, ArenaCommand, ArenaData>
             state.MaxPlayerHeight = kcc.Pos.Y;
         }
 
-        // 10. Resolve Dash/Slash combat hit through Ledger FormulaVM + IntentPipeline + Stun Cascade + Burn DOT
+        // 10. Resolve Dash/Slash combat hit through Valence FormulaVM + IntentPipeline + Stun Cascade + Burn DOT
         if (triggerDashSlashImpact)
         {
             ResolveDashSlashImpact(ref state, ref phases, in data);

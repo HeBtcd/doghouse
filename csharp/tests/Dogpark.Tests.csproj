@@ -8,6 +8,6 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\src\BlackboxArena.csproj" />
+    <ProjectReference Include="..\src\Dogpark.csproj" />
   </ItemGroup>
 </Project>

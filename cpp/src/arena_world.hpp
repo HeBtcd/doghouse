@@ -2,16 +2,16 @@
 
 #include "arena_types.hpp"
 
-#include <blackbox_spatial/spatial.hpp>
-#include <cadence/cadence.hpp>
-#include <ledger/ledger.hpp>
+#include <kinematics/spatial.hpp>
+#include <hertz/hertz.hpp>
+#include <valence/valence.hpp>
 
 #include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
-namespace blackbox_arena {
+namespace dogpark {
 
 struct FArenaData {
   bs::World world;
@@ -19,11 +19,11 @@ struct FArenaData {
   std::shared_ptr<bs::DeterministicSpatialQuery> spatial;
   bs::NavMeshData nav_mesh;
   bs::KccConfig player_kcc_config{};
-  ledger::TagRegistry tags;
-  std::vector<cadence::StageRule> stage_rules;
-  std::vector<ledger::Modifier> player_modifiers;
-  std::vector<ledger::FormulaOp> attack_formula;
-  std::vector<ledger::Interceptor> combat_interceptors;
+  valence::TagRegistry tags;
+  std::vector<hertz::StageRule> stage_rules;
+  std::vector<valence::Modifier> player_modifiers;
+  std::vector<valence::FormulaOp> attack_formula;
+  std::vector<valence::Interceptor> combat_interceptors;
 
   std::uint64_t stun_exact_mask = 0;
   std::uint64_t stun_implied_mask = 0;
@@ -59,7 +59,7 @@ inline FArenaData create_default() {
   FArenaData d;
   d.world.protocol = "dog.world";
   d.world.frame = {"y", "right", 1.0};
-  d.world.source = {"hand", "blackbox-arena", "hand-v1"};
+  d.world.source = {"hand", "dogpark", "hand-v1"};
   d.world.materials = {{"concrete", 0.8, 0.0}};
   d.world.bodies = {
       {"box_floor", 0, "concrete", make_box({0.0, -0.5, 0.0}, {30.0, 0.5, 30.0})},
@@ -110,7 +110,7 @@ inline FArenaData create_default() {
       "Cue.Burn",
       "Cue.Stun",
   };
-  d.tags = ledger::compile_tag_registry(tag_names);
+  d.tags = valence::compile_tag_registry(tag_names);
   d.stun_exact_mask = d.tags.exact_mask("Status.Debuff.Stun");
   d.stun_implied_mask = d.tags.implied_mask("Status.Debuff.Stun");
   d.skill_melee_mask = d.tags.implied_mask("Skill.Melee");
@@ -128,24 +128,24 @@ inline FArenaData create_default() {
   };
 
   d.player_modifiers = {
-      {"enchant_flat", "player", "attack_power", 0, ledger::ModifierOp::Add, 20.0, 10},
-      {"fury_mult", "player", "attack_power", 1, ledger::ModifierOp::Mul, 1.5, 20},
+      {"enchant_flat", "player", "attack_power", 0, valence::ModifierOp::Add, 20.0, 10},
+      {"fury_mult", "player", "attack_power", 1, valence::ModifierOp::Mul, 1.5, 20},
   };
 
   d.attack_formula = {
-      ledger::FormulaOp::load_base(),
-      ledger::FormulaOp::load_slot(0),
-      ledger::FormulaOp::add(),
-      ledger::FormulaOp::load_slot(1),
-      ledger::FormulaOp::mul(),
-      ledger::FormulaOp::floor(),
+      valence::FormulaOp::load_base(),
+      valence::FormulaOp::load_slot(0),
+      valence::FormulaOp::add(),
+      valence::FormulaOp::load_slot(1),
+      valence::FormulaOp::mul(),
+      valence::FormulaOp::floor(),
   };
 
   d.combat_interceptors = {
-      {"armor_e0", 10, "damage", "enemy_0", 0ULL, 0ULL, ledger::InterceptorOp::scale(0.75)},
-      {"armor_e1", 10, "damage", "enemy_1", 0ULL, 0ULL, ledger::InterceptorOp::scale(0.80)},
-      {"armor_e2", 10, "damage", "enemy_2", 0ULL, 0ULL, ledger::InterceptorOp::scale(0.85)},
-      {"thorns_e0", 20, "damage", "enemy_0", 0ULL, 0ULL, ledger::InterceptorOp::spawn("reflect", d.cue_reflect_mask, 0.25, true)},
+      {"armor_e0", 10, "damage", "enemy_0", 0ULL, 0ULL, valence::InterceptorOp::scale(0.75)},
+      {"armor_e1", 10, "damage", "enemy_1", 0ULL, 0ULL, valence::InterceptorOp::scale(0.80)},
+      {"armor_e2", 10, "damage", "enemy_2", 0ULL, 0ULL, valence::InterceptorOp::scale(0.85)},
+      {"thorns_e0", 20, "damage", "enemy_0", 0ULL, 0ULL, valence::InterceptorOp::spawn("reflect", d.cue_reflect_mask, 0.25, true)},
   };
 
   return d;
@@ -279,4 +279,4 @@ inline std::uint8_t action_code(std::string_view s) {
 
 }  // namespace arena_world
 
-}  // namespace blackbox_arena
+}  // namespace dogpark

@@ -7,7 +7,7 @@
 #include <dynamics/dynamics.hpp>
 #include <vector>
 
-namespace blackbox_arena {
+namespace dogpark {
 
 struct FCameraInput {
   bs::Vec3 target_pos{};
@@ -81,4 +81,4 @@ inline void collect_desired_assets(const FArenaState& state, TArray<FDogDesiredA
   }
 }
 
-}  // namespace blackbox_arena
+}  // namespace dogpark

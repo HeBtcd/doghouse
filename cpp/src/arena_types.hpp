@@ -1,12 +1,12 @@
 #pragma once
 
-#include <blackbox_spatial/math.hpp>
+#include <kinematics/math.hpp>
 #include <cstdint>
 #include <type_traits>
 
-namespace blackbox_arena {
+namespace dogpark {
 
-namespace bs = blackbox_spatial;
+namespace bs = kinematics;
 
 struct ArenaIds {
   static constexpr std::uint8_t kPlatformNone = 0;
@@ -194,4 +194,4 @@ struct FArenaCmd {
   bool enemy_try_cast_while_stunned = false;
 };
 
-}  // namespace blackbox_arena
+}  // namespace dogpark

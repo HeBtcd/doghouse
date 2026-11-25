@@ -11,7 +11,7 @@
 
 namespace {
 
-using namespace blackbox_arena;
+using namespace dogpark;
 
 void require(bool cond, const char* msg) {
   if (!cond) {
@@ -98,12 +98,12 @@ void verify_scenario_300_ticks(const FArenaSim& sim, const FArenaData& data, con
 
   require(state.skill_windup_count >= 2 && state.skill_active_count >= 2 && state.skill_recovery_count >= 2,
           "Multi-stage windup->active->recovery cycles");
-  require(state.buffered_slash_consumed_count >= 1, "Buffered slash consumed from Cadence input buffer");
+  require(state.buffered_slash_consumed_count >= 1, "Buffered slash consumed from Hertz input buffer");
   require(state.channel_interrupt_cascade_count == 2, "Parent+child channel interrupt cascade on stun");
   require(state.stun_blocked_cast_count >= 1, "Status.Debuff.Stun blocks cast");
-  require(state.total_damage_dealt > 0.0, "Ledger damage dealt > 0");
-  require(state.total_reflected_damage > 0.0, "Ledger thorns reflect > 0");
-  require(state.intent_cue_count >= 4, "Ledger transition cues >= 4");
+  require(state.total_damage_dealt > 0.0, "Valence damage dealt > 0");
+  require(state.total_reflected_damage > 0.0, "Valence thorns reflect > 0");
+  require(state.intent_cue_count >= 4, "Valence transition cues >= 4");
   require(state.burn_pulse_count >= 4, "Burn DOT pulses >= 4");
   require(state.burn_completed_count >= 1, "Burn DOT expires and completes");
 
@@ -232,7 +232,7 @@ int main() {
     verify_midpoint_flat_snapshot_synctest(sim, data, log);
     verify_reconciler_view_isolation(sim, data, log);
 
-    std::cout << "BLACKBOX-ARENA C++20 ALL E2E CHECKS PASSED\n";
+    std::cout << "DOGPARK C++20 ALL E2E CHECKS PASSED\n";
     return 0;
   } catch (const std::exception& ex) {
     std::cerr << "FAILED: " << ex.what() << "\n";

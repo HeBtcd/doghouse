@@ -1,11 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using BlackboxSpatial;
-using Cadence;
-using Ledger;
+using Kinematics;
+using Hertz;
+using Valence;
 
-namespace BlackboxArena;
+namespace Dogpark;
 
 public sealed class ArenaData
 {
@@ -118,13 +118,13 @@ public static class ArenaWorld
         var world = new World(
             "dog.world",
             new Frame("y", "right", 1.0),
-            new Source("hand", "blackbox-arena", "hand-v1"),
+            new Source("hand", "dogpark", "hand-v1"),
             materials,
             bodies);
 
         var spatial = new DeterministicSpatialQuery(new BvhSpatialQuery(world));
 
-        // NavMesh matches blackbox-spatial doorway topology:
+        // NavMesh matches kinematics doorway topology:
         // poly 0: [0,4]x[0,4] (area=1)
         // poly 1: [4,6]x[0,4] (area=2, door!)
         // poly 2: [0,4]x[4,8] (area=1)
