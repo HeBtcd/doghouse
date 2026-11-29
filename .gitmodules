@@ -1,0 +1,6 @@
+[submodule "okdiff"]
+	path = okdiff
+	url = ../okdiff.git
+[submodule "lambda-ray"]
+	path = lambda-ray
+	url = ../lambda-ray.git

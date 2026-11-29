@@ -1,0 +1,11 @@
+{
+  "name": "doghouse",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "ajv": "^8.20.0",
+    "tsx": "^4.23.15",
+    "typescript": "5.9.3"
+  }
+}

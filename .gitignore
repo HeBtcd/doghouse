@@ -1,0 +1,8 @@
+bin/
+obj/
+__pycache__/
+node_modules/
+.cache/
+.claude/
+e2e/tools/patch-*.diff
+e2e/tools/e2e-fold.profile.json

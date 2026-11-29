@@ -1,0 +1,16 @@
+{
+  "name": "dog-fold",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "tsx": "^4.23.15"
+  }
+}

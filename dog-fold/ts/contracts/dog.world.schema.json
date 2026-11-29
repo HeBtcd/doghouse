@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dog.dev/contracts/dog.world.schema.json",
+  "title": "dog.world",
+  "description": "The static world lowered to data: collision shapes and physical materials an engine exported, read by Step as readonly configuration. Positions are in the frame the file declares; every shape is already in world space (transforms baked). Bodies and materials are sorted by id.",
+  "type": "object",
+  "required": ["protocol", "frame", "source", "materials", "bodies"],
+  "additionalProperties": false,
+  "properties": {
+    "protocol": { "const": "dog.world" },
+    "frame": {
+      "type": "object",
+      "required": ["up", "handedness", "meters_per_unit"],
+      "additionalProperties": false,
+      "properties": {
+        "up": { "enum": ["y", "z"] },
+        "handedness": { "enum": ["left", "right"] },
+        "meters_per_unit": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": ["engine", "scene", "exporter"],
+      "additionalProperties": false,
+      "properties": {
+        "engine": { "enum": ["unity", "unreal", "hand"] },
+        "scene": { "type": "string" },
+        "exporter": { "type": "string" }
+      }
+    },
+    "materials": { "type": "array", "items": { "$ref": "#/$defs/material" } },
+    "bodies": { "type": "array", "items": { "$ref": "#/$defs/body" } }
+  },
+  "$defs": {
+    "vec3": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+    "quat": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4, "description": "x, y, z, w" },
+    "material": {
+      "type": "object",
+      "required": ["id", "friction", "restitution"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "friction": { "type": "number", "minimum": 0 },
+        "restitution": { "type": "number", "minimum": 0 }
+      }
+    },
+    "body": {
+      "type": "object",
+      "required": ["id", "layer", "material", "shape"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "description": "Stable path: scene hierarchy path, then component, then element index." },
+        "layer": { "type": "integer", "minimum": 0, "maximum": 31 },
+        "material": { "type": "string", "description": "A material id, or empty for the default material." },
+        "shape": {
+          "oneOf": [
+            { "$ref": "#/$defs/box" },
+            { "$ref": "#/$defs/sphere" },
+            { "$ref": "#/$defs/capsule" },
+            { "$ref": "#/$defs/mesh" }
+          ]
+        }
+      }
+    },
+    "box": {
+      "type": "object",
+      "required": ["kind", "center", "half", "rotation"],
+      "additionalProperties": false,
+      "properties": { "kind": { "const": "box" }, "center": { "$ref": "#/$defs/vec3" }, "half": { "$ref": "#/$defs/vec3" }, "rotation": { "$ref": "#/$defs/quat" } }
+    },
+    "sphere": {
+      "type": "object",
+      "required": ["kind", "center", "radius"],
+      "additionalProperties": false,
+      "properties": { "kind": { "const": "sphere" }, "center": { "$ref": "#/$defs/vec3" }, "radius": { "type": "number", "exclusiveMinimum": 0 } }
+    },
+    "capsule": {
+      "type": "object",
+      "required": ["kind", "a", "b", "radius"],
+      "additionalProperties": false,
+      "description": "All points within radius of the segment a-b.",
+      "properties": { "kind": { "const": "capsule" }, "a": { "$ref": "#/$defs/vec3" }, "b": { "$ref": "#/$defs/vec3" }, "radius": { "type": "number", "exclusiveMinimum": 0 } }
+    },
+    "mesh": {
+      "type": "object",
+      "required": ["kind", "vertices", "triangles"],
+      "additionalProperties": false,
+      "description": "Flat vertex coordinates (x0,y0,z0,x1,...) and triangle indices. Front faces wind so that, in the declared handedness, the normal points outward.",
+      "properties": {
+        "kind": { "const": "mesh" },
+        "vertices": { "type": "array", "items": { "type": "number" } },
+        "triangles": { "type": "array", "items": { "type": "integer", "minimum": 0 } }
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+name = "dog-core-proofs"
+version = "0.1.0"
+defaultTargets = ["DogCore", "dog-core-oracle"]
+
+[[lean_lib]]
+name = "DogCore"
+
+[[lean_exe]]
+name = "dog-core-oracle"
+root = "DogCore.Oracle"
