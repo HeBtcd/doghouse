@@ -159,11 +159,23 @@ namespace Dog.Sim
         public string ToJson()
         {
             var sb = new StringBuilder();
-            WriteTo(sb);
+            WriteTo(sb, false);
+            return sb.ToString();
+        }
+
+        public string ToCanonicalJson()
+        {
+            var sb = new StringBuilder();
+            WriteTo(sb, true);
             return sb.ToString();
         }
 
         public void WriteTo(StringBuilder sb)
+        {
+            WriteTo(sb, false);
+        }
+
+        private void WriteTo(StringBuilder sb, bool sortKeys)
         {
             switch (Kind)
             {
@@ -186,19 +198,27 @@ namespace Dog.Sim
                     for (var i = 0; i < arrVal!.Count; i++)
                     {
                         if (i > 0) sb.Append(',');
-                        arrVal[i].WriteTo(sb);
+                        arrVal[i].WriteTo(sb, sortKeys);
                     }
                     sb.Append(']');
                     break;
                 case DogJsonKind.Object:
                     sb.Append('{');
-                    for (var i = 0; i < objOrder!.Count; i++)
+                    IEnumerable<string> keys = objOrder!;
+                    if (sortKeys)
                     {
-                        if (i > 0) sb.Append(',');
-                        var key = objOrder[i];
+                        var sorted = new List<string>(objOrder!);
+                        sorted.Sort(StringComparer.Ordinal);
+                        keys = sorted;
+                    }
+                    var first = true;
+                    foreach (var key in keys)
+                    {
+                        if (!first) sb.Append(',');
+                        first = false;
                         WriteEscapedString(sb, key);
                         sb.Append(':');
-                        objVal![key].WriteTo(sb);
+                        objVal![key].WriteTo(sb, sortKeys);
                     }
                     sb.Append('}');
                     break;
@@ -639,9 +659,9 @@ namespace Dog.Sim
                 DogJsonValue.FromString("seek"),
                 DogJsonValue.FromString("snapshot"),
                 DogJsonValue.FromString("state"),
-                DogJsonValue.FromString("assert"),
-                DogJsonValue.FromString("frame")
+                DogJsonValue.FromString("assert")
             });
+            if (adapter.RenderFrame != null) caps.Add(DogJsonValue.FromString("frame"));
             var assertionIds = DogJsonValue.Array();
             for (var i = 0; i < adapter.Assertions.Count; i++)
             {
@@ -945,6 +965,10 @@ namespace Dog.Sim
 
         private DogJsonValue HandleFrame(DogJsonValue request)
         {
+            if (adapter.RenderFrame == null)
+            {
+                return ErrorReply("unsupported", "adapter has no RenderFrame implementation");
+            }
             var err = CheckAllowedFields(
                 request,
                 "frame",
@@ -1055,9 +1079,7 @@ namespace Dog.Sim
             var captureRequest = new CaptureRequest(layers, width, height, warm, hiddenKeys, crop, requireSettled);
             try
             {
-                var output = adapter.RenderFrame != null
-                    ? adapter.RenderFrame(captureRequest, outDir, Tick, state, adapter.Fence)
-                    : DefaultRenderFrame(captureRequest, outDir, Tick, adapter.Fence);
+                var output = adapter.RenderFrame!(captureRequest, outDir, Tick, state, adapter.Fence);
                 var tel = output.Telemetry;
                 var telJson = DogJsonValue.Object()
                     .Set("tick", DogJsonValue.FromInt64(tel.Tick))
@@ -1108,7 +1130,7 @@ namespace Dog.Sim
         private string ComputeHash(in TState s)
         {
             if (adapter.HashState != null) return adapter.HashState(s);
-            return Sha256Prefixed(adapter.EncodeState(s).ToJson());
+            return Sha256Prefixed(adapter.EncodeState(s).ToCanonicalJson());
         }
 
         public static string Sha256Prefixed(string input)
@@ -1156,33 +1178,6 @@ namespace Dog.Sim
             return DogJsonValue.Object()
                 .Set("ok", DogJsonValue.False)
                 .Set("error", err);
-        }
-
-        private static DogFrameOutput DefaultRenderFrame(CaptureRequest req, string outDir, int tick, CaptureFence fence)
-        {
-            Directory.CreateDirectory(outDir);
-            var manifestPath = Path.Combine(outDir, "manifest.json");
-            var layerNames = DogJsonValue.Array();
-            for (var i = 0; i < req.Layers.Count; i++)
-            {
-                layerNames.Add(DogJsonValue.FromString(CaptureLayers.ToWireName(req.Layers[i])));
-            }
-            var manifest = DogJsonValue.Object()
-                .Set("tick", DogJsonValue.FromInt64(tick))
-                .Set("width", DogJsonValue.FromInt64(req.Crop.HasValue ? req.Crop.Value.Width : req.Width))
-                .Set("height", DogJsonValue.FromInt64(req.Crop.HasValue ? req.Crop.Value.Height : req.Height))
-                .Set("layers", layerNames)
-                .Set("settled", DogJsonValue.FromBool(fence.IsSettled));
-            File.WriteAllText(manifestPath, manifest.ToJson(), new UTF8Encoding(false));
-            var telemetry = new FrameTelemetry(
-                tick,
-                drawCalls: req.Layers.Count,
-                setPassCalls: req.Layers.Count,
-                triangles: 0,
-                vramBytes: (long)req.Width * req.Height * 4,
-                frameTimeNs: 1000,
-                settled: fence.IsSettled);
-            return new DogFrameOutput(manifestPath, telemetry);
         }
     }
 

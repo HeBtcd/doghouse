@@ -1,29 +1,18 @@
+import { escapePointer, type Leaf as AssayLeaf, type StateTree } from '../../assay/assay.ts';
 import { noiseOf, type Dist } from './stats.ts';
 import type { Trace } from './trace.ts';
 
-export interface AssayLeaf {
-  id: string;
-  node?: true;
-  a?: unknown;
-  b?: unknown;
-  value?: unknown;
-  delta?: number;
-  rel_delta?: number;
-  noise?: { abs: number; rel: number };
-  meta?: Record<string, unknown>;
-}
+export type { AssayLeaf };
 
-export interface AssayStateTree {
+export type AssayStateTree = StateTree & {
   source: 'fisher';
   noise: { abs: number; rel: number };
-  leaves: AssayLeaf[];
-  meta?: Record<string, unknown>;
-}
+};
 
 const ZERO_DIST: Dist = { median: 0, spread: 0, n: 1 };
 
 function esc(key: string): string {
-  return key.replace(/~/g, '~0').replace(/\//g, '~1');
+  return escapePointer(key);
 }
 
 function numericLeaf(

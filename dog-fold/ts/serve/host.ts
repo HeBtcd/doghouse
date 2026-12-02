@@ -140,7 +140,6 @@ export class Session {
         ...(this.adapter.opaquePaths ? { opaque_paths: [...this.adapter.opaquePaths] } : {}),
       };
     }
-    if (op === 'frame') return this.need('unsupported', 'this host has no frame cap');
     if (!this.adapter) await this.handle({ op: 'hello' });
     switch (op) {
       case 'reset': {

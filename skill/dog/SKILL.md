@@ -13,7 +13,7 @@ description: Authoritative overview of the doghouse deterministic gameplay simul
 
 | Component | Entry / Key Files | Responsibility |
 | --- | --- | --- |
-| `dog-fold` | `ts/core/src/{ecs/ecs.ts,sim/sim.ts,sim/hash.ts,depot/data.ts}`, `ts/serve/{cli.mjs,main.ts,host.ts,walk.ts}`, `ts/contracts/*.schema.json`, `csharp/unity/Dog.*.cs`, `cpp/ue/Dog*.h`, `cpp/ue-shim/`, `proofs/` | The deterministic simulation core in every host language: pure-functional TypeScript ECS/sim runner, `dog.game` NDJSON stdio & TCP host (`serve`, `watch`, `diff`, `walk`), checkpointed `seek`, `slice`, `snapshot`/`restore`, `frame` (with AOV `layers`, `crop`, `require_settled`, `telemetry`), `reload`, `assay` state-divergence tree builder, plus the engine-side C#/C++ contracts (`CheckpointLog` / `TDogCheckpointLog`, bounded projection windows, generic key/asset reconciler, `CaptureFence` / AOV / `CropRect` / `FrameTelemetry`, zero-dependency `dog.game` TCP/NDJSON bridge, hot-reload refold) and Lean 4 formal proofs (`DogCore/{Log,Reconciler,Synctest,AxiomGate,Oracle}.lean`). |
+| `dog-fold` | `ts/core/src/{ecs/ecs.ts,sim/sim.ts,sim/hash.ts,depot/data.ts}`, `ts/serve/{cli.mjs,main.ts,host.ts,walk.ts}`, `ts/contracts/{dog.data,dog.game,dog.log}.schema.json`, `csharp/unity/Dog.*.cs`, `cpp/ue/Dog*.h`, `cpp/ue-shim/`, `proofs/` | The deterministic simulation core in every host language: pure-functional TypeScript ECS/sim runner, `dog.game` NDJSON stdio & TCP host (`serve`, `watch`, `diff`, `walk`), checkpointed `seek`, `slice`, `snapshot`/`restore`, reload, `assay` state-divergence tree builder, plus engine-side C#/C++ contracts (`CheckpointLog` / `TDogCheckpointLog`, bounded projection windows, generic key/asset reconciler, `CaptureFence` / AOV / `CropRect` / `FrameTelemetry`, zero-dependency `dog.game` TCP/NDJSON bridge with `frame` when `RenderFrame` is supplied, hot-reload refold) and Lean 4 formal proofs (`DogCore/{Log,Reconciler,Synctest,AxiomGate,Oracle}.lean`). |
 | `dog-play` | `bin/dog-play.mjs`, `src/{cli.ts,fuzz.ts,explore.ts,tree.ts}`, `contracts/dog-play.reports.schema.json` | Seeded assertion/crash hunting & delta-debugging minimizer (`fuzz`) and fixed `dog.log` `dog.data` parameter sweeps (`sweep`). |
 | `fisher` | `src/cli.ts`, `src/{measure.ts,diff.ts,walk.ts,stats.ts}` | Per-tick timing profiler (`measure`, `record`, `floor`, `diff`, `walk`) enforcing `residual_ns = total_ns - sum(parts)` closure and split-half permutation noise floors. |
 | `assay` | `assay/{assay.ts,cli.ts}` | In-repo zero-dependency TypeScript `StateTree` generator (`diff`, `snapshot`), validator (`validate`), tree combiner (`merge --prefix`), attestation scaffolder (`skeleton`), and verifier (`check`, `hook`). |
@@ -23,7 +23,7 @@ description: Authoritative overview of the doghouse deterministic gameplay simul
 | Component | Entry / Key Files | Responsibility |
 | --- | --- | --- |
 | `lambda-ray` | `src/js/{ray.js,gate.js}`, `src/csharp/`, `src/cpp/`, `src/rust/` | Static AST effect & purity observer (`ray`) and architectural red-light gate (`--gate strict-sim` / `--gate strict-sim-allowlist` / `policy.json`) across TS/JS, C#, C++, and Rust reporting `reads`, `writes`, `calls`, `subscripts`, `throws`, `catches`, `loops`, `suspends`, `declarations`, `comments`, `imports`, `hazards`, `syntaxKinds`, and per-function `metrics`. |
-| `okdiff` | `zig-out/bin/okdiff.exe`, `bindings/okdiff.ts`, `bindings/okdiff.py` | Zero-dependency SIMD Oklab / YIQ PNG measurement CLI and `--server` NDJSON host (`--json`, `-c/--crop <x1:y1-x2:y2>`, `--delta-bin`, `--delta-map`, `--aa`, `--ignore`). |
+| `okdiff` | `okdiff/zig-out/bin/okdiff`, `bindings/okdiff.ts`, `bindings/okdiff.py` | Zero-dependency SIMD Oklab / YIQ PNG measurement CLI and `--server` NDJSON host (`--json`, `-c/--crop <x1:y1-x2:y2>`, `--delta-bin`, `--delta-map`, `--aa`, `--ignore`). |
 
 ### Sibling Pure-Math & Admission Gate
 
@@ -87,6 +87,7 @@ Bridges pure caller-keyed desired assets (`DesiredAsset<TKey, TAsset>` / `TDogDe
 ## Verification Workflow
 
 1. **Static Purity & AST Allowlist Gate (`lambda-ray`)**:
+   Run `npm run build` in `lambda-ray/` once before analyzing `.cs` or `.rs` files:
    ```sh
    node lambda-ray/src/js/ray.js --gate strict-sim-allowlist <rules.ts|rules.cs|rules.cpp|rules.rs>
    node lambda-ray/src/js/ray.js --gate strict-sim <rules.ts|rules.cs|rules.cpp|rules.rs>

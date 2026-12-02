@@ -8,7 +8,7 @@ const USAGE = `usage:
   fisher measure --cmd "<cmd>" [--repeat N] [--warmup N] [--clock wall|inner] [--parts auto|json|none] --out <trace.json>
   fisher record  --game "<cmd>" --log <file> [--data <file>] [--repeat N] [--warmup N] --out <trace.json>
   fisher floor   (--cmd "<cmd>" | --game "<cmd>" --log <file>) [--repeat N] [--warmup N] [--floor-ns N]
-  fisher diff    --a <trace.json> --b <trace.json> [--floor-ns N] [--top K] --out <diff.json>
+  fisher diff    --a <trace.json> --b <trace.json> [--floor-ns N] --out <diff.json>
   fisher walk    --a <trace.json> --b <trace.json> [--floor-ns N] [--ticks] --out <tree.json>
 exit codes: 0 measurement complete, 2 internal error, 3 usage error`;
 
@@ -127,7 +127,7 @@ async function main(): Promise<number> {
       need(flags, 'a', 'b', 'out');
       const a = readTrace(str(flags, 'a')!);
       const b = readTrace(str(flags, 'b')!);
-      const report = diffTraces(a, b, int(flags, 'floor-ns', 0), int(flags, 'top', 20));
+      const report = diffTraces(a, b, int(flags, 'floor-ns', 0));
       writeJson(str(flags, 'out')!, report);
       return 0;
     }

@@ -1,30 +1,19 @@
 import type { DogData } from '../core/src/depot/data.ts';
+import { escapePointer, type Leaf as AssayLeaf, type StateTree } from '../../../assay/assay.ts';
 import { canonical } from '../core/src/sim/hash.ts';
 import { GameError, GameProc, type DogLog } from './client.ts';
 import { maskOpaquePaths, stateDiffValues } from './diff.ts';
 
-export interface AssayLeaf {
-  id: string;
-  node?: true;
-  a?: unknown;
-  b?: unknown;
-  value?: unknown;
-  delta?: number;
-  rel_delta?: number;
-  noise?: { abs: number; rel: number };
-  meta?: Record<string, unknown>;
-}
+export type { AssayLeaf };
 
-export interface AssayStateTree {
+export type AssayStateTree = StateTree & {
   source: 'dog-fold';
-  leaves: AssayLeaf[];
-  meta?: Record<string, unknown>;
-}
+};
 
 const MAX_CHANGED = 200;
 
 function esc(key: string): string {
-  return key.replace(/~/g, '~0').replace(/\//g, '~1');
+  return escapePointer(key);
 }
 
 function enumScalars(value: unknown, base: string, out: Map<string, unknown>): void {

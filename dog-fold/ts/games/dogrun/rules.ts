@@ -60,13 +60,14 @@ export type DogCommand =
   | { readonly kind: 'rest' }
   | { readonly kind: 'bark' };
 
+const BASE_DATA: DogData = loadData(JSON.parse(readFileSync(DEFAULT_DATA_PATH, 'utf8')) as DogData);
+
 export function defaultData(): DogData {
-  return loadData(JSON.parse(readFileSync(DEFAULT_DATA_PATH, 'utf8')) as DogData);
+  return BASE_DATA;
 }
 
 function resolvedData(override?: DogData): DogData {
-  const base = defaultData();
-  return override ? mergeData(base, override) : base;
+  return override ? mergeData(BASE_DATA, override) : BASE_DATA;
 }
 
 function numParam(data: DogData, key: string, fallback: number): number {

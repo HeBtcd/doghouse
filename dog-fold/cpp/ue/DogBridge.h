@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <cmath>
@@ -203,11 +204,23 @@ public:
 	std::string ToJson() const
 	{
 		std::string Out;
-		WriteTo(Out);
+		WriteTo(Out, false);
+		return Out;
+	}
+
+	std::string ToCanonicalJson() const
+	{
+		std::string Out;
+		WriteTo(Out, true);
 		return Out;
 	}
 
 	void WriteTo(std::string& Out) const
+	{
+		WriteTo(Out, false);
+	}
+
+	void WriteTo(std::string& Out, bool bSortKeys) const
 	{
 		switch (Kind)
 		{
@@ -238,18 +251,37 @@ public:
 			for (size_t I = 0; I < ArrVal.size(); ++I)
 			{
 				if (I > 0) Out.push_back(',');
-				ArrVal[I].WriteTo(Out);
+				ArrVal[I].WriteTo(Out, bSortKeys);
 			}
 			Out.push_back(']');
 			break;
 		case EDogJsonKind::Object:
 			Out.push_back('{');
-			for (size_t I = 0; I < ObjEntries.size(); ++I)
+			if (bSortKeys && ObjEntries.size() > 1)
 			{
-				if (I > 0) Out.push_back(',');
-				WriteEscapedString(Out, ObjEntries[I].first);
-				Out.push_back(':');
-				ObjEntries[I].second.WriteTo(Out);
+				std::vector<size_t> Order(ObjEntries.size());
+				for (size_t I = 0; I < ObjEntries.size(); ++I) Order[I] = I;
+				std::sort(Order.begin(), Order.end(), [&](size_t A, size_t B) {
+					return ObjEntries[A].first < ObjEntries[B].first;
+				});
+				for (size_t I = 0; I < Order.size(); ++I)
+				{
+					if (I > 0) Out.push_back(',');
+					const auto& Pair = ObjEntries[Order[I]];
+					WriteEscapedString(Out, Pair.first);
+					Out.push_back(':');
+					Pair.second.WriteTo(Out, true);
+				}
+			}
+			else
+			{
+				for (size_t I = 0; I < ObjEntries.size(); ++I)
+				{
+					if (I > 0) Out.push_back(',');
+					WriteEscapedString(Out, ObjEntries[I].first);
+					Out.push_back(':');
+					ObjEntries[I].second.WriteTo(Out, bSortKeys);
+				}
 			}
 			Out.push_back('}');
 			break;
@@ -753,7 +785,10 @@ private:
 		Caps.Add(FDogJsonValue::MakeString("snapshot"));
 		Caps.Add(FDogJsonValue::MakeString("state"));
 		Caps.Add(FDogJsonValue::MakeString("assert"));
-		Caps.Add(FDogJsonValue::MakeString("frame"));
+		if (Adapter.RenderFrame)
+		{
+			Caps.Add(FDogJsonValue::MakeString("frame"));
+		}
 
 		FDogJsonValue AssertionIds = FDogJsonValue::MakeArray();
 		for (const auto& A : Adapter.Assertions)
@@ -1078,6 +1113,10 @@ private:
 
 	FDogJsonValue HandleFrame(const FDogJsonValue& Request)
 	{
+		if (!Adapter.RenderFrame)
+		{
+			return ErrorReply("unsupported", "adapter has no RenderFrame implementation");
+		}
 		FDogJsonValue Err;
 		if (!CheckAllowedFields(
 			Request,
@@ -1173,9 +1212,7 @@ private:
 				", shaders=" + std::to_string(R.PendingShaders) +
 				", warmup=" + std::to_string(R.TemporalWarmupRemaining));
 		}
-		const FDogFrameOutput Output = Adapter.RenderFrame
-			? Adapter.RenderFrame(CaptureReq, OutDirVal->AsString(), GetTick(), State, Fence)
-			: DefaultRenderFrame(CaptureReq, OutDirVal->AsString(), GetTick(), Fence);
+		const FDogFrameOutput Output = Adapter.RenderFrame(CaptureReq, OutDirVal->AsString(), GetTick(), State, Fence);
 		const FDogFrameTelemetry& T = Output.Telemetry;
 		FDogJsonValue TelJson = FDogJsonValue::MakeObject();
 		TelJson.Set("tick", FDogJsonValue::MakeInt(T.Tick));
@@ -1228,7 +1265,7 @@ private:
 		{
 			return Adapter.HashState(S);
 		}
-		return DogSha256Prefixed(Adapter.EncodeState(S).ToJson());
+		return DogSha256Prefixed(Adapter.EncodeState(S).ToCanonicalJson());
 	}
 
 	bool CheckAllowedFields(
@@ -1268,42 +1305,6 @@ private:
 		Reply.Set("ok", FDogJsonValue::MakeBool(false));
 		Reply.Set("error", std::move(Err));
 		return Reply;
-	}
-
-	static FDogFrameOutput DefaultRenderFrame(
-		const FDogCaptureRequest& Req,
-		const std::string& OutDir,
-		int32 Tick,
-		const FDogCaptureFence& Fence)
-	{
-		const std::filesystem::path DirPath(OutDir);
-		std::filesystem::create_directories(DirPath);
-		const std::filesystem::path ManifestPath = DirPath / "manifest.json";
-		FDogJsonValue LayerNames = FDogJsonValue::MakeArray();
-		for (EDogCaptureLayer Layer : Req.Layers)
-		{
-			LayerNames.Add(FDogJsonValue::MakeString(DogCaptureLayerToWireName(Layer)));
-		}
-		FDogJsonValue Manifest = FDogJsonValue::MakeObject();
-		Manifest.Set("tick", FDogJsonValue::MakeInt(Tick));
-		Manifest.Set("width", FDogJsonValue::MakeInt(Req.bHasCrop ? Req.Crop.Width : Req.Width));
-		Manifest.Set("height", FDogJsonValue::MakeInt(Req.bHasCrop ? Req.Crop.Height : Req.Height));
-		Manifest.Set("layers", std::move(LayerNames));
-		Manifest.Set("settled", FDogJsonValue::MakeBool(Fence.IsSettled()));
-		{
-			std::ofstream File(ManifestPath, std::ios::binary | std::ios::trunc);
-			const std::string Payload = Manifest.ToJson();
-			File.write(Payload.data(), static_cast<std::streamsize>(Payload.size()));
-		}
-		FDogFrameTelemetry Tel;
-		Tel.Tick = Tick;
-		Tel.DrawCalls = Req.Layers.Num();
-		Tel.SetPassCalls = Req.Layers.Num();
-		Tel.Triangles = 0;
-		Tel.VramBytes = static_cast<int64>(Req.Width) * static_cast<int64>(Req.Height) * 4;
-		Tel.FrameTimeNs = 1000;
-		Tel.bSettled = Fence.IsSettled();
-		return FDogFrameOutput{ ManifestPath.string(), Tel };
 	}
 
 	FAdapter Adapter;

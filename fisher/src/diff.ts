@@ -8,7 +8,6 @@ export interface DiffInterval {
   delta_ns: number;
   abs_delta_ns: number;
   significant: boolean;
-  inconclusive: boolean;
   n: number;
   noise_ns: number;
   spread_ns: number;
@@ -19,9 +18,6 @@ export interface DiffReport {
   b: string;
   floor_ns: number;
   intervals: DiffInterval[];
-  slower: DiffInterval[];
-  faster: DiffInterval[];
-  top: DiffInterval[];
 }
 
 interface Hit {
@@ -73,7 +69,6 @@ function collectDirection(
         delta_ns: Math.round(peak.delta),
         abs_delta_ns: Math.round(Math.abs(peak.delta)),
         significant: sig,
-        inconclusive: !sig,
         n: Math.min(...range.map((h) => h.n)),
         noise_ns: Math.round(Math.max(...range.map((h) => h.noise))),
         spread_ns: Math.round(Math.max(...range.map((h) => h.spread))),
@@ -82,7 +77,7 @@ function collectDirection(
   }
 }
 
-export function diffTraces(a: Trace, b: Trace, floorNs: number, topK = 20): DiffReport {
+export function diffTraces(a: Trace, b: Trace, floorNs: number): DiffReport {
   const n = Math.min(a.ticks.length, b.ticks.length);
   const partNames = new Set<string>();
   for (let t = 0; t < n; t++) {
@@ -128,15 +123,10 @@ export function diffTraces(a: Trace, b: Trace, floorNs: number, topK = 20): Diff
   }
 
   intervals.sort((x, y) => y.abs_delta_ns - x.abs_delta_ns || (x.part < y.part ? -1 : x.part > y.part ? 1 : x.ticks[0] - y.ticks[0]));
-  const slower = intervals.filter((i) => i.direction === 'up');
-  const faster = intervals.filter((i) => i.direction === 'down');
   return {
     a: a.source,
     b: b.source,
     floor_ns: floorNs,
     intervals,
-    slower,
-    faster,
-    top: intervals.slice(0, topK),
   };
 }

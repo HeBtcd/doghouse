@@ -369,8 +369,5 @@ export async function measureFloor(opts: {
       rawPartsPerTick[name]![t] = runs.map((r) => r[t]!.parts?.[name] ?? 0);
     }
   }
-  const res = floorFromTrace(trace, runTotals, rawResiduals, rawTotalsPerTick, rawPartsPerTick, opts.floorNs ?? 0);
-
-  void distOf(runTotals);
-  return res;
+  return floorFromTrace(trace, runTotals, rawResiduals, rawTotalsPerTick, rawPartsPerTick, opts.floorNs ?? 0);
 }
