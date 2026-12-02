@@ -1,6 +1,6 @@
-# Dogpark — Composed Pure-Functional Arena Example
+# Dogpark — Composed Pure-Functional Arena Library Example
 
-End-to-end deterministic arena simulation composing `dog-fold` (`Dog.Sim` / `DogSim.h`, `Dog.Reconcile` / `DogReconcile.h`) with the `dynamics` second-order spring-damper library and pure host-language algebraic types across **C# (.NET 8)** and **C++20** (verified deterministic parity on `1e-6` quantized state checksum).
+Deterministic arena simulation library modules composing `dog-fold` (`Dog.Sim` / `DogSim.h`, `Dog.Reconcile` / `DogReconcile.h`) with the sibling `dynamics` second-order spring-damper library across **C# (.NET 8)** (`examples/dogpark/csharp/src/`) and **C++20** (`examples/dogpark/cpp/src/`). No standalone test or parity runner binary lives under `examples/dogpark/`.
 
 ## Sibling Setup
 
@@ -10,20 +10,13 @@ Ensure `dynamics` is cloned beside `doghouse`:
 powershell -ExecutionPolicy Bypass -File examples/dogpark/setup.ps1
 ```
 
-## Composed Systems
+## Library Modules
 
-1. **Host Algebraic State & Formulas (`ArenaSim.cs` / `arena_sim.hpp`)**:
-   - Pure total `ComboPhase` transitions (`Idle -> Windup -> Active -> Recover -> Cooldown`), buffered `attack` / `channel` input windows, periodic `aura` pulse ticks, and channel barrier cancellation driven entirely by `ArenaData` tick budgets.
-   - Pure host-language stat & damage evaluation (additive flat bonus, multiplicative scaling, armor mitigation, ceiling clamp) with zero runtime bytecode VMs or ambient IDs.
-   - Pure `ArenaData`-parameterized 2D bounds and doorway gate constraints.
-2. **`dynamics` (`DynamicsDef`, `DynamicsFilter`, `DynamicsRest`, `DynamicsPrecision`)**:
-   - Closed-form spring-damper smoothing inside `ArenaState` and inside a bounded `LayerWindow` camera projection (`ArenaCameraLayer` / `FArenaCameraLayer`).
-3. **`dog-fold** (`FlatSnapshot`, `Synctest`, `Seek`, generic `Reconciler<TKey, TAsset, THandle, TInstance>`)**:
-   - Passing midpoint `FlatSnapshot` `Synctest` and intentional midpoint-corruption negative detection.
-   - `Seek` vs `Prefix` determinism and external `ArenaData` parameter override sensitivity.
-   - 3-state zero-string `Reconciler<SlotKey, AssetKind, int, int>` seek-cancel, stale completion rejection, pool reuse, `FailLoad`, `FlushReleases`, and `IsCaptureReady` (`PendingLoads == 0`) capture fence.
+- **Host Algebraic State & Rules (`ArenaSim.cs` / `arena_sim.hpp`, `ArenaTypes.cs` / `arena_types.hpp`)**: `ComboPhase` transitions (`Idle -> Windup -> Active -> Recover -> Cooldown`), buffered input windows, periodic `aura` pulse ticks, `ArenaData` tick budgets, and `1e-6` state `ComputeChecksum`.
+- **`dynamics` (`DynamicsDef`, `DynamicsFilter`, `DynamicsRest`, `DynamicsPrecision`)**: spring-damper smoothing inside `ArenaState` and `LayerWindow` camera projection (`ArenaCameraLayer` / `FArenaCameraLayer` in `ArenaView.cs` / `arena_view.hpp`).
+- **`dog-fold` (`Reconciler`, `ArenaSync` / `DogReconcile.h`)**: deterministic slot/pool reconciliation and capture-readiness helpers (`IsCaptureReady`).
 
-## Build & Run
+## Build
 
 ### C# (.NET 8, `TreatWarningsAsErrors=true`)
 
