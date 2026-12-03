@@ -1,0 +1,31 @@
+{
+  "protocol": "dog.data",
+  "params": {
+    "width": 6,
+    "height": 6,
+    "initStamina": 6,
+    "maxStamina": 10,
+    "moveCost": 1,
+    "restGain": 2,
+    "eatGain": 5,
+    "digTicks": 2,
+    "capStamina": true
+  },
+  "tables": {
+    "spawn": {
+      "dog": { "x": 1, "y": 1 }
+    },
+    "goal": {
+      "exit": { "x": 4, "y": 4 }
+    },
+    "solid": {
+      "w_2_1": { "x": 2, "y": 1 },
+      "w_2_2": { "x": 2, "y": 2 },
+      "w_3_3": { "x": 3, "y": 3 }
+    },
+    "cache": {
+      "b_1_2": { "x": 1, "y": 2, "bones": 1 },
+      "b_3_2": { "x": 3, "y": 2, "bones": 1 }
+    }
+  }
+}

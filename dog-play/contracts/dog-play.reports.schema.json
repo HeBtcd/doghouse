@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dog.dev/contracts/dog-play.reports.schema.json",
+  "title": "dog-play.reports",
+  "$defs": {
+    "fuzzMeta": {
+      "type": "object",
+      "required": ["report", "failed", "runs", "ticksSimulated", "minimalityVerified", "uniqueCells"],
+      "properties": {
+        "report": { "const": "dog-play.fuzz" },
+        "failed": { "type": "boolean" },
+        "runs": { "type": "integer", "minimum": 0 },
+        "ticksSimulated": { "type": "integer", "minimum": 0 },
+        "shrinkRatio": { "type": "number" },
+        "shrinkTests": { "type": "integer", "minimum": 0 },
+        "originalLen": { "type": "integer", "minimum": 0 },
+        "minimalityVerified": { "type": "boolean" },
+        "uniqueCells": { "type": "integer", "minimum": 0 },
+        "assertion": {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string" },
+            "pass": { "type": "boolean" },
+            "message": { "type": "string" },
+            "expected": {},
+            "actual": {}
+          }
+        },
+        "crash": { "type": "string" }
+      }
+    },
+    "sweepMeta": {
+      "type": "object",
+      "required": ["report", "param", "points"],
+      "properties": {
+        "report": { "const": "dog-play.sweep" },
+        "param": { "type": "string" },
+        "points": { "type": "array" }
+      }
+    }
+  }
+}

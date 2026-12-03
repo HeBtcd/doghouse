@@ -1,0 +1,17 @@
+{
+  "name": "fisher",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "fisher": "./src/cli.ts"
+  },
+  "scripts": {
+    "fisher": "tsx src/cli.ts",
+    "check": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "5.9.3"
+  }
+}

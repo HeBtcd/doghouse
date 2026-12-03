@@ -1,0 +1,123 @@
+import { GameProc } from '../../dog-fold/ts/serve/client.ts';
+
+export class UsageError extends Error {}
+
+export type Command = { kind: string; [k: string]: unknown };
+export type Batch = Command[];
+
+export interface Hello {
+  protocol: 'dog.game';
+  game: { id: string; version: string };
+  caps: string[];
+  steps_per_second: number;
+  actions: Command[];
+  assertions: string[];
+  goals: string[];
+  tables?: string[];
+  opaque_paths?: string[];
+}
+
+export interface TickReply {
+  ok: true;
+  tick: number;
+  hash: string;
+  obs?: unknown;
+  cell?: string;
+  cost?: { total_ns: number; parts?: Record<string, number> };
+}
+
+export interface AssertResult {
+  id: string;
+  pass: boolean;
+  message?: string;
+  expected?: unknown;
+  actual?: unknown;
+}
+
+export class GameClient {
+  private readonly proc: GameProc;
+  private closed = false;
+
+  constructor(cmd: string) {
+    this.proc = new GameProc(cmd);
+  }
+
+  get stderr(): string {
+    return this.proc.stderr;
+  }
+
+  async request(req: object, timeoutMs = 15000): Promise<any> {
+    if (this.closed) throw new Error('game exited');
+    return this.proc.request(req as Record<string, unknown>, timeoutMs);
+  }
+
+  async hello(): Promise<Hello> {
+    const r = await this.request({ op: 'hello' });
+    if (!r.ok) throw new Error(`hello failed: ${JSON.stringify(r.error)}`);
+    if (r.protocol !== 'dog.game') {
+      throw new UsageError(`game protocol must be "dog.game" (got ${String(r.protocol)})`);
+    }
+    return r as Hello;
+  }
+
+  async reset(seed: number, opts?: { data?: unknown; checkpoint_every?: number }): Promise<TickReply> {
+    return this.okReq({
+      op: 'reset',
+      seed,
+      ...(opts?.checkpoint_every !== undefined ? { checkpoint_every: opts.checkpoint_every } : {}),
+      ...(opts?.data !== undefined ? { data: opts.data } : {}),
+    });
+  }
+
+  async run(ticks: Batch[]): Promise<{ tick: number; hashes: string[]; cells?: string[]; obs?: unknown }> {
+    const r = await this.request({ op: 'run', ticks }, Math.max(15000, ticks.length * 50));
+    if (!r.ok) throw new GameError(r);
+    return r;
+  }
+
+  async assert(ids: string[]): Promise<AssertResult[]> {
+    const r = await this.request({ op: 'assert', ids });
+    if (!r.ok) throw new GameError(r);
+    return r.results as AssertResult[];
+  }
+
+  private async okReq(req: object): Promise<any> {
+    const r = await this.request(req);
+    if (!r.ok) throw new GameError(r);
+    return r;
+  }
+
+  async replayFromReset(
+    seed: number,
+    ticks: Batch[],
+    assertIds?: string[],
+    data?: unknown,
+  ): Promise<{ hashes: string[]; cells?: string[]; assert?: AssertResult[]; crashed?: string; initHash?: string }> {
+    const init = await this.reset(seed, data !== undefined ? { data } : undefined);
+    try {
+      const r = await this.run(ticks);
+      let assert: AssertResult[] | undefined;
+      if (assertIds && assertIds.length) assert = await this.assert(assertIds);
+      return { initHash: init.hash, hashes: r.hashes, cells: r.cells, assert };
+    } catch (e) {
+      if (e instanceof GameError) return { initHash: init.hash, hashes: [], crashed: `${e.kind}:${e.message}` };
+      throw e;
+    }
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    await this.proc.close();
+  }
+}
+
+export class GameError extends Error {
+  kind: string;
+  tick?: number;
+  constructor(r: any) {
+    super(r.error?.message ?? 'game error');
+    this.kind = r.error?.kind ?? 'crash';
+    this.tick = r.error?.tick;
+  }
+}
