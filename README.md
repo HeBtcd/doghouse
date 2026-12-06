@@ -15,8 +15,19 @@ Zero-dependency C++20 computable world core (`namespace dog`) for deterministic 
 
 ## Example & Tests
 
-- [`examples/dogpark/`](examples/dogpark/main.cpp): Deterministic arena simulation (`ArenaSim`, `ArenaBatchSoA`, differentiable 2nd-order camera dynamics) exercising all four primitives end to end (`dogpark_demo`).
+- [`examples/dogpark/`](examples/dogpark/main.cpp): Deterministic arena simulation (`ArenaSim`, `ArenaBatchSoA`, differentiable 2nd-order camera dynamics) exercising all four primitives end to end (`dogpark_demo`, or `--dump-frames <dir>` to emit PNG frames for `okdiff --trace`).
 - [`tests/dog_tests.cpp`](tests/dog_tests.cpp): Zero-dependency verification suite (`dog_tests`) covering `Dual<3>` vs finite differences, `Timeline` seek/rewind/fork/refold, `SlabPool` + `PersistentArray` zero-leak equivalence, `IndexedDeltaView` bit-exact delta parity, `run_map_elites` + `adam_solve` convergence, and `dog_capi` DLL round-trip.
+
+## Decoupled Visual Trace (`okdiff` Submodule)
+
+[`okdiff/`](okdiff/README.md) is included as a standalone Zig 0.17 SIMD git submodule (zero coupling into `include/dog/`). Render any `Timeline` window as PNG frames and condense it into a single chromatic motion-trail & reversal map:
+
+```sh
+git submodule update --init
+cd okdiff && zig build -Doptimize=ReleaseFast && cd ..
+./build/dogpark_demo --dump-frames frames
+./okdiff/zig-out/bin/okdiff --trace frames trail.png --delta-bin energy.bin --json
+```
 
 ## Build & Test
 

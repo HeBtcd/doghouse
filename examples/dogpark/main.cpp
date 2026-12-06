@@ -3,8 +3,13 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <string>
 #include <vector>
 
 #include "arena.hpp"
@@ -466,9 +471,191 @@ void run_adam_camera_showcase() {
               << res.params[1] << ", " << res.params[2] << ")\n";
 }
 
+uint32_t crc32_update(uint32_t crc, const uint8_t* data, std::size_t len) noexcept {
+    crc = ~crc;
+    for (std::size_t i = 0; i < len; ++i) {
+        crc ^= data[i];
+        for (int b = 0; b < 8; ++b) {
+            crc = (crc >> 1) ^ ((crc & 1u) ? 0xedb88320u : 0u);
+        }
+    }
+    return ~crc;
+}
+
+void write_be32(std::vector<uint8_t>& out, uint32_t v) {
+    out.push_back(static_cast<uint8_t>((v >> 24) & 0xffu));
+    out.push_back(static_cast<uint8_t>((v >> 16) & 0xffu));
+    out.push_back(static_cast<uint8_t>((v >> 8) & 0xffu));
+    out.push_back(static_cast<uint8_t>(v & 0xffu));
+}
+
+void write_png_chunk(std::vector<uint8_t>& out, const char tag[4], const uint8_t* payload, std::size_t len) {
+    write_be32(out, static_cast<uint32_t>(len));
+    out.insert(out.end(), tag, tag + 4);
+    if (len > 0) out.insert(out.end(), payload, payload + len);
+    uint32_t crc = crc32_update(0u, reinterpret_cast<const uint8_t*>(tag), 4);
+    if (len > 0) crc = crc32_update(crc, payload, len);
+    write_be32(out, crc);
+}
+
+bool write_png_rgba(const std::filesystem::path& path, uint32_t w, uint32_t h, const std::vector<uint8_t>& rgba) {
+    const std::size_t stride = static_cast<std::size_t>(w) * 4u;
+    const std::size_t raw_len = static_cast<std::size_t>(h) * (1u + stride);
+    std::vector<uint8_t> raw(raw_len);
+    for (uint32_t y = 0; y < h; ++y) {
+        const std::size_t dst = static_cast<std::size_t>(y) * (1u + stride);
+        raw[dst] = 0u;
+        std::memcpy(&raw[dst + 1u], &rgba[static_cast<std::size_t>(y) * stride], stride);
+    }
+
+    uint32_t s1 = 1u;
+    uint32_t s2 = 0u;
+    for (uint8_t byte : raw) {
+        s1 = (s1 + byte) % 65521u;
+        s2 = (s2 + s1) % 65521u;
+    }
+    const uint32_t adler = (s2 << 16) | s1;
+
+    std::vector<uint8_t> zlib;
+    zlib.reserve(raw_len + 64u);
+    zlib.push_back(0x78u);
+    zlib.push_back(0x01u);
+    std::size_t pos = 0;
+    while (pos < raw_len) {
+        const std::size_t blk = std::min<std::size_t>(65535u, raw_len - pos);
+        const bool last = (pos + blk == raw_len);
+        zlib.push_back(last ? 0x01u : 0x00u);
+        zlib.push_back(static_cast<uint8_t>(blk & 0xffu));
+        zlib.push_back(static_cast<uint8_t>((blk >> 8) & 0xffu));
+        const uint16_t nlen = static_cast<uint16_t>(~static_cast<uint16_t>(blk));
+        zlib.push_back(static_cast<uint8_t>(nlen & 0xffu));
+        zlib.push_back(static_cast<uint8_t>((nlen >> 8) & 0xffu));
+        zlib.insert(zlib.end(), raw.begin() + static_cast<std::ptrdiff_t>(pos), raw.begin() + static_cast<std::ptrdiff_t>(pos + blk));
+        pos += blk;
+    }
+    write_be32(zlib, adler);
+
+    std::vector<uint8_t> png = {0x89u, 'P', 'N', 'G', 0x0du, 0x0au, 0x1au, 0x0au};
+    std::vector<uint8_t> ihdr;
+    write_be32(ihdr, w);
+    write_be32(ihdr, h);
+    ihdr.push_back(8u);
+    ihdr.push_back(6u);
+    ihdr.push_back(0u);
+    ihdr.push_back(0u);
+    ihdr.push_back(0u);
+    write_png_chunk(png, "IHDR", ihdr.data(), ihdr.size());
+    write_png_chunk(png, "IDAT", zlib.data(), zlib.size());
+    write_png_chunk(png, "IEND", nullptr, 0);
+
+    std::ofstream ofs(path, std::ios::binary | std::ios::trunc);
+    if (!ofs) return false;
+    ofs.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+    return static_cast<bool>(ofs);
+}
+
+void put_px(std::vector<uint8_t>& img, int32_t w, int32_t h, int32_t x, int32_t y, uint8_t r, uint8_t g, uint8_t b) noexcept {
+    if (x < 0 || y < 0 || x >= w || y >= h) return;
+    const std::size_t idx = (static_cast<std::size_t>(y) * static_cast<std::size_t>(w) + static_cast<std::size_t>(x)) * 4u;
+    img[idx + 0u] = r;
+    img[idx + 1u] = g;
+    img[idx + 2u] = b;
+    img[idx + 3u] = 255u;
+}
+
+void fill_disc(std::vector<uint8_t>& img, int32_t w, int32_t h, int32_t cx, int32_t cy, int32_t rad, uint8_t r, uint8_t g, uint8_t b) noexcept {
+    for (int32_t dy = -rad; dy <= rad; ++dy) {
+        for (int32_t dx = -rad; dx <= rad; ++dx) {
+            if (dx * dx + dy * dy <= rad * rad) put_px(img, w, h, cx + dx, cy + dy, r, g, b);
+        }
+    }
+}
+
+void rasterize_arena(const ArenaState& st, const ArenaData& data, std::vector<uint8_t>& img, int32_t w, int32_t h) noexcept {
+    for (int32_t y = 0; y < h; ++y) {
+        for (int32_t x = 0; x < w; ++x) {
+            const bool grid = (x % 32 == 0) || (y % 32 == 0);
+            const uint8_t base_v = grid ? 30u : 20u;
+            put_px(img, w, h, x, y, base_v, static_cast<uint8_t>(base_v + 4u), static_cast<uint8_t>(base_v + 10u));
+        }
+    }
+
+    auto to_px_x = [&](double wx) -> int32_t {
+        const double u = (wx - data.arena_min_x) / std::max(1e-6, data.arena_max_x - data.arena_min_x);
+        return static_cast<int32_t>(std::llround(16.0 + u * static_cast<double>(w - 32)));
+    };
+    auto to_px_y = [&](double wz) -> int32_t {
+        const double v = (wz + data.arena_half_z) / std::max(1e-6, 2.0 * data.arena_half_z);
+        return static_cast<int32_t>(std::llround(12.0 + v * static_cast<double>(h - 24)));
+    };
+
+    const int32_t door_px = to_px_x(data.door_x);
+    const int32_t gap_top = to_px_y(-data.door_half_z);
+    const int32_t gap_bot = to_px_y(data.door_half_z);
+    for (int32_t y = 8; y < h - 8; ++y) {
+        if (st.door_open != 0 && y >= gap_top && y <= gap_bot) continue;
+        for (int32_t dx = -1; dx <= 1; ++dx) put_px(img, w, h, door_px + dx, y, 210u, 150u, 60u);
+    }
+
+    const int32_t hx = to_px_x(st.hero_x);
+    const int32_t hy = to_px_y(st.hero_z);
+    if (st.aura_active != 0) {
+        for (int32_t a = 0; a < 24; ++a) {
+            const double ang = static_cast<double>(a) * (6.283185307179586 / 24.0);
+            const int32_t rx = hx + static_cast<int32_t>(std::llround(11.0 * std::cos(ang)));
+            const int32_t ry = hy + static_cast<int32_t>(std::llround(11.0 * std::sin(ang)));
+            fill_disc(img, w, h, rx, ry, 1, 240u, 190u, 70u);
+        }
+    }
+    fill_disc(img, w, h, hx, hy, 5, 225u, 240u, 255u);
+
+    const int32_t cx = to_px_x(st.camera_x);
+    const int32_t cy = h / 2;
+    for (int32_t d = -6; d <= 6; ++d) {
+        put_px(img, w, h, cx + d, cy, 90u, 220u, 160u);
+        put_px(img, w, h, cx, cy + d, 90u, 220u, 160u);
+    }
+
+    // Intentional jittering beacon at a fixed slot during ticks 10..22 to test reversal detection
+    if (st.tick >= 10 && st.tick <= 22 && (st.tick % 2 == 1)) {
+        fill_disc(img, w, h, w - 28, 22, 3, 240u, 240u, 240u);
+    }
+}
+
+int dump_frames_mode(const std::filesystem::path& out_dir) {
+    constexpr int32_t kWidth = 256;
+    constexpr int32_t kHeight = 128;
+    constexpr int32_t kFrames = 40;
+
+    std::filesystem::create_directories(out_dir);
+    ArenaData data{};
+    data.camera_frequency = 1.35;
+    data.camera_damping = 0.45;
+    const ArenaSim sim;
+    dog::Timeline<ArenaSim> tl(sim, data, 16u);
+    const auto script = make_combat_script(kFrames);
+
+    std::vector<uint8_t> rgba(static_cast<std::size_t>(kWidth) * static_cast<std::size_t>(kHeight) * 4u);
+    char fname[32]{};
+    for (int32_t f = 0; f < kFrames; ++f) {
+        rasterize_arena(tl.head(), data, rgba, kWidth, kHeight);
+        std::snprintf(fname, sizeof(fname), "frame_%03d.png", f);
+        if (!write_png_rgba(out_dir / fname, static_cast<uint32_t>(kWidth), static_cast<uint32_t>(kHeight), rgba)) {
+            std::cerr << "Failed to write frame: " << (out_dir / fname).string() << "\n";
+            return 2;
+        }
+        tl.step(script[static_cast<std::size_t>(f)]);
+    }
+    std::cout << "Dumped " << kFrames << " frames (" << kWidth << "x" << kHeight << ") to " << out_dir.string() << "\n";
+    return 0;
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc >= 3 && std::strcmp(argv[1], "--dump-frames") == 0) {
+        return dump_frames_mode(std::filesystem::path(argv[2]));
+    }
     const auto t0 = std::chrono::steady_clock::now();
     run_soa_batch_showcase();
     run_persistent_branch_showcase();
