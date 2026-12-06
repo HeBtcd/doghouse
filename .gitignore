@@ -1,0 +1,10 @@
+build/
+bin/
+obj/
+__pycache__/
+node_modules/
+.cache/
+*.zip
+*.exe
+*.log
+*.d
