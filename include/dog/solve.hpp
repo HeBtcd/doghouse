@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <concepts>
 #include <cstddef>
@@ -71,8 +70,6 @@ MapElitesResult<Genotype> run_map_elites(
     MutateFn&& mutate,
     EvalFn&& eval
 ) {
-    const auto t0 = std::chrono::steady_clock::now();
-
     MapElitesResult<Genotype> res;
     res.bins_x = std::max(1u, cfg.bins_x);
     res.bins_y = std::max(1u, cfg.bins_y);
@@ -137,9 +134,7 @@ MapElitesResult<Genotype> run_map_elites(
         qd += res.grid[idx].eval.fitness;
     }
     res.qd_score = qd;
-
-    const auto t1 = std::chrono::steady_clock::now();
-    res.wall_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    res.wall_ms = 0.0;
     return res;
 }
 
@@ -170,7 +165,6 @@ AdamResult<K> adam_solve(
     const AdamConfig& cfg = {}
 ) {
     static_assert(K > 0, "adam_solve requires K > 0");
-    const auto t0 = std::chrono::steady_clock::now();
 
     std::array<double, K> p = init;
     for (int i = 0; i < K; ++i) {
@@ -235,9 +229,7 @@ AdamResult<K> adam_solve(
         }
     }
 
-    const auto t1 = std::chrono::steady_clock::now();
-    const double wall_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
-    return AdamResult<K>{best_p, best_loss, used_iters, wall_ms};
+    return AdamResult<K>{best_p, best_loss, used_iters, 0.0};
 }
 
 } // namespace dog

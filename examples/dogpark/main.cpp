@@ -366,7 +366,10 @@ void run_map_elites_and_refold_showcase() {
         };
     };
 
+    const auto me_t0 = std::chrono::steady_clock::now();
     const auto me = dog::run_map_elites<ArenaData>(cfg, sample_fn, mutate_fn, eval_fn);
+    const auto me_t1 = std::chrono::steady_clock::now();
+    const double me_wall_ms = std::chrono::duration<double, std::milli>(me_t1 - me_t0).count();
 
     // Pick a high-damage, crisp-camera elite and refold a live Timeline
     ArenaData elite_data{};
@@ -394,7 +397,7 @@ void run_map_elites_and_refold_showcase() {
     const double cov_pct = 100.0 * static_cast<double>(me.filled) / static_cast<double>(me.bins_x * me.bins_y);
     std::cout << "[4] MAP-Elites + Timeline::refold: cells=" << me.filled << "/" << (me.bins_x * me.bins_y)
               << " (" << std::fixed << std::setprecision(1) << cov_pct << "%) | wall="
-              << std::setprecision(1) << me.wall_ms << " ms | base_dmg=" << base_dmg
+              << std::setprecision(1) << me_wall_ms << " ms | base_dmg=" << base_dmg
               << " -> refolded_elite_dmg=" << forked.head().total_damage_dealt
               << " | checksum=0x" << std::hex << forked.head().checksum << std::dec << "\n";
 }
@@ -437,6 +440,7 @@ void run_adam_camera_showcase() {
     acfg.tol_loss = 1e-16;
     acfg.tol_grad = 1e-10;
 
+    const auto adam_t0 = std::chrono::steady_clock::now();
     const auto res = dog::adam_solve<3>(
         {2.5, 1.0, 0.0},
         {0.1, 0.05, -3.0},
@@ -455,6 +459,8 @@ void run_adam_camera_showcase() {
         },
         acfg
     );
+    const auto adam_t1 = std::chrono::steady_clock::now();
+    const double adam_wall_ms = std::chrono::duration<double, std::milli>(adam_t1 - adam_t0).count();
 
     const auto solved = rollout_primal(res.params[0], res.params[1], res.params[2]);
     double mse = 0.0;
@@ -465,7 +471,7 @@ void run_adam_camera_showcase() {
     const double rmse = std::sqrt(mse / static_cast<double>(kHorizon));
 
     std::cout << "[5] Dual<3> + Adam Inverse Camera: iters=" << res.iters
-              << " | wall=" << std::fixed << std::setprecision(3) << res.wall_ms
+              << " | wall=" << std::fixed << std::setprecision(3) << adam_wall_ms
               << " ms | RMSE=" << std::scientific << std::setprecision(3) << rmse << std::fixed
               << " | solved=(" << std::setprecision(5) << res.params[0] << ", "
               << res.params[1] << ", " << res.params[2] << ")\n";
