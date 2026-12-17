@@ -127,7 +127,7 @@ DOG_API dog_arena_data_t dog_default_data(void) {
     return to_c_data(dogpark::ArenaData{});
 }
 
-DOG_API dog_timeline_t* dog_timeline_create(const dog_arena_data_t* data, uint32_t stride) try {
+DOG_API dog_timeline_t* dog_timeline_create(const dog_arena_data_t* data, uint64_t stride) try {
     if (!data) return nullptr;
     return new dog_timeline_t{dog::Timeline<dogpark::ArenaSim>(to_cpp_data(*data), stride)};
 } catch (...) {
@@ -139,7 +139,7 @@ DOG_API void dog_timeline_destroy(dog_timeline_t* tl) {
 }
 
 DOG_API int dog_timeline_step(dog_timeline_t* tl, const dog_arena_cmd_t* cmds, uint32_t count) try {
-    if (!tl || (!cmds && count)) return 0;
+    if (!tl || (!cmds && count) || tl->impl.tick() == INT64_MAX) return 0;
     dogpark::ArenaCommand local[16];
     std::vector<dogpark::ArenaCommand> large;
     if (count > 16) large.resize(count);
@@ -150,7 +150,7 @@ DOG_API int dog_timeline_step(dog_timeline_t* tl, const dog_arena_cmd_t* cmds, u
     return 0;
 }
 
-DOG_API int dog_timeline_seek(const dog_timeline_t* tl, uint32_t tick, dog_arena_state_t* out_state) {
+DOG_API int dog_timeline_seek(const dog_timeline_t* tl, uint64_t tick, dog_arena_state_t* out_state) {
     if (!tl || !out_state) return 0;
     const auto state = tl->impl.seek(tick);
     if (!state) return 0;
@@ -158,13 +158,13 @@ DOG_API int dog_timeline_seek(const dog_timeline_t* tl, uint32_t tick, dog_arena
     return 1;
 }
 
-DOG_API int dog_timeline_rewind(dog_timeline_t* tl, uint32_t tick) try {
+DOG_API int dog_timeline_rewind(dog_timeline_t* tl, uint64_t tick) try {
     return tl && tl->impl.rewind(tick);
 } catch (...) {
     return 0;
 }
 
-DOG_API dog_timeline_t* dog_timeline_fork(const dog_timeline_t* tl, uint32_t at_tick) try {
+DOG_API dog_timeline_t* dog_timeline_fork(const dog_timeline_t* tl, uint64_t at_tick) try {
     if (!tl) return nullptr;
     auto branch = tl->impl.fork(at_tick);
     return branch ? new dog_timeline_t{std::move(*branch)} : nullptr;
@@ -188,7 +188,7 @@ DOG_API int dog_timeline_head(const dog_timeline_t* tl, dog_arena_state_t* out_s
 
 DOG_API int64_t dog_timeline_tick(const dog_timeline_t* tl) {
     if (!tl) return -1;
-    return tl->impl.tick();
+    return static_cast<int64_t>(tl->impl.tick());
 }
 
 }

@@ -183,6 +183,7 @@ void run_persistent_branch_showcase() {
     dog::PersistentArray<ArenaState>::Pool pool(1024);
 
     std::size_t diff_count = 0;
+    std::size_t active_bytes = 0;
     uint64_t digest = 14695981039346656037ULL;
     const auto t0 = std::chrono::steady_clock::now();
     {
@@ -206,22 +207,21 @@ void run_persistent_branch_showcase() {
         }
 
         std::array<ArenaCommand, 4> cmd_buf{};
-        uint64_t edit_id = 1;
         for (int32_t t = 0; t < kTicks; ++t) {
             for (std::size_t b = 0; b < kBranches; ++b) {
-                ++edit_id;
                 const uint32_t base = (static_cast<uint32_t>(b) * 37u + static_cast<uint32_t>(t) * 7u) % kEntities;
                 for (uint32_t k = 0; k < kActivePerTick; ++k) {
                     const uint32_t id = (base + k) % kEntities;
                     ArenaState s = branches[b].get(id);
                     const int32_t n = fill_commands(static_cast<uint32_t>(b) * 1009u + id, t, cmd_buf.data());
                     s = ArenaSim::transition(s, std::span<const ArenaCommand>(cmd_buf.data(), static_cast<std::size_t>(n)), data).state;
-                    branches[b].set_transient(id, s, edit_id);
+                    branches[b].set(id, s);
                 }
             }
         }
 
-        branches[0].diff_against(root, std::equal_to<>{}, [&](uint32_t, const ArenaState&, const ArenaState&) {
+        active_bytes = pool.allocated_bytes();
+        branches[0].diff_against(root, std::equal_to<>{}, [&](uint64_t, const ArenaState&, const ArenaState&) {
             ++diff_count;
         });
         for (std::size_t b = 0; b < kBranches; ++b) {
@@ -232,7 +232,7 @@ void run_persistent_branch_showcase() {
     const double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
     std::cout << "[2] PersistentArray (256-ent x 128x200 sparse): wall=" << std::fixed << std::setprecision(2) << ms
               << " ms | diff(b0,root)=" << diff_count << " | live_nodes_after_drop=" << pool.live_count()
-              << " | pool_bytes=" << pool.allocated_bytes() << " | digest=0x" << std::hex << digest << std::dec << "\n";
+              << " | active_pool_bytes=" << active_bytes << " | retained_pool_bytes=" << pool.allocated_bytes() << " | digest=0x" << std::hex << digest << std::dec << "\n";
 }
 
 void run_dbsp_view_showcase() {

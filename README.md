@@ -12,6 +12,7 @@ Each input is a value. Record external observations, choices and elapsed time wh
 
 | Question | Operation |
 |---|---|
+| Start from an existing state | `Timeline<M>::from(state, data, stride)` creates a new history at step zero |
 | Initial or later state | `seek(n)` for 0 through `tick()`, or `head()` for the current state |
 | Input or result of a transition | `input(n)`, `at(n)` and `evaluate(n, data)` start at 1 |
 | Latest transition | `last()` is empty at zero. `output()` requires a completed transition and a non-void output |
@@ -20,14 +21,27 @@ Each input is a value. Record external observations, choices and elapsed time wh
 | Drop a suffix | `rewind(n)` truncates this branch |
 | Change parameters | `evaluate` replays a prefix without recording. `refold` rebuilds checkpoints for the full history |
 
-Missing steps yield an empty optional. Invalid rewind and visit ranges return false. A full 32-bit step counter prevents another push. A zero stride disables checkpoints. A head fork has constant cost in history length for fixed state and data. A historical fork also trims the index and replays from the preceding checkpoint. Writes detach at most one partial input page and one partial checkpoint page plus index paths.
+A normal timeline derives its initial state from `M::initial(data)` each time the parameters change. A timeline created with `from` keeps its supplied root through `fork`, `rewind`, `evaluate` and `refold`. It owns a fresh command history. Any time or external state needed to continue belongs in the supplied values.
+
+```cpp
+auto new_run = dog::Timeline<B>::from(old_run.head(), new_rules);
+```
+
+Here B must accept the supplied state. Copying a pointer inside a state still shares the pointee.
+
+Missing steps yield an empty optional. Invalid rewind and visit ranges return false. History positions, checkpoint strides and visitor steps use `uint64_t`. A full counter prevents another push. A zero stride disables checkpoints. A head fork has constant cost in history length for fixed state and data. A historical fork also trims the index and replays from the preceding checkpoint. Writes detach at most one partial input page and one partial checkpoint page plus index paths.
 
 ## Observation and parallelism
 
-- [Batch operations](include/dog/batch.hpp) preserve job order. Use independent writes and nonthrowing workers. Scheduling depends on the C++ standard library. Some libstdc++ builds require TBB. `step_parallel<M>` and `WorldBatch::step_all<M>` retain state only.
-- `PersistentArray` branches share storage. Its pool must outlive every branch. `diff_against(other, equal, emit)` skips shared nodes and compares distinct leaves using the caller's equivalence relation.
+- [parallel_map](include/dog/batch.hpp) preserves job order. Each job chooses the result to retain. Use independent writes and nonthrowing workers. Scheduling depends on the C++ standard library. Some libstdc++ builds require TBB.
+- [PersistentMap<Key, Value>](include/dog/map.hpp) uses unsigned integer addresses. Copy a map to share its root, then use `set`, `erase` or `truncate(first_removed)`. `find` returns a borrowed pointer or null. `diff_against(other, equal, emit)` skips shared subtrees and emits `(key, left, right)` in key order. Null identifies the missing side. Read pointers are valid until mutation of their owning map.
+- `PersistentArray` uses the same index with a fixed dense range. Its diff callback receives references. Arrays and maps copy only shared paths during writes. A supplied memory resource must outlive all branches and support their threading model.
 - [IndexedDeltaView](include/dog/view.hpp) publishes net changes in ID order. `mark_dirty(id)` returns false out of range. `commit(project, equal, emit)` takes a projection returning an optional row. Use `visit` to observe intermediate events.
 - [Frame history](include/dog/frame.hpp) belongs to the renderer. `history_suffix(oldest_first, next, compatible)` walks backward while each newer/older pair passes the effect's predicate. `follows` is a strict adjacent-frame predicate. `same_view` compares view, eye and epoch only.
+
+### Migrating existing callers
+
+Use a vector and `parallel_map` in place of `WorldBatch` and `step_parallel`. Replace `array.set_transient(i, v, edit_id)` with `array.set(i, v)`. Copy a command log and call `truncate(count)` to keep a prefix. The map also backs the paged history index.
 
 ## Numeric search
 
@@ -37,7 +51,7 @@ MAP-Elites uses closed axis bounds. Out-of-range samples count toward `evals` an
 
 ## Dogpark C binding
 
-The optional `dog_capi` target exports [dog/capi.h](examples/dogpark/dog/capi.h) for the arena example. Recompile C clients with this header. Pass explicit rules from `dog_default_data()`. Step, seek, rewind, head and refold return 1 on success and 0 on failure. Missing forks return null. A null handle has tick -1. With count zero a null command pointer represents an empty batch. With positive count it fails without advancing. The arena checksum is a diagnostic digest. Compare full states when exact equality matters.
+The optional `dog_capi` target exports [dog/capi.h](examples/dogpark/dog/capi.h) for the arena example. The arena state layout and history arguments changed. Recompile C clients with this header. Step positions and strides use `uint64_t`. The signed C tick query reserves -1 for null, so the C binding stops advancing at `INT64_MAX`. Pass explicit rules from `dog_default_data()`. Step, seek, rewind, head and refold return 1 on success and 0 on failure. Missing forks return null. With count zero a null command pointer represents an empty batch. With positive count it fails without advancing. The arena checksum is a diagnostic digest. Compare full states when exact equality matters.
 
 ## Decoupled Visual Trace (`okdiff` Submodule)
 

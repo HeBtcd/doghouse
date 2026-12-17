@@ -53,18 +53,18 @@ typedef struct dog_arena_data_t {
 } dog_arena_data_t;
 
 typedef struct dog_arena_state_t {
-    int32_t tick;
+    int64_t tick;
     double hero_x;
     double hero_z;
     double hero_vel_x;
     double hero_vel_z;
     int32_t door_open;
-    int32_t door_blocked_count;
+    int64_t door_blocked_count;
 
     int32_t hero_hp;
     int32_t dummy_hp;
     double total_damage_dealt;
-    int32_t combo_hits;
+    int64_t combo_hits;
 
     int32_t phase; /* 0=Idle, 1=Windup, 2=Active, 3=Recover */
     int32_t phase_elapsed;
@@ -77,14 +77,14 @@ typedef struct dog_arena_state_t {
     int32_t channel_active;
     int32_t channel_remaining;
 
-    int32_t buf_attack_expire;
-    int32_t buf_channel_expire;
+    int64_t buf_attack_expire;
+    int64_t buf_channel_expire;
 
-    int32_t pulse_count;
-    int32_t transition_count;
-    int32_t completed_count;
-    int32_t interrupted_count;
-    int32_t barrier_blocked_count;
+    int64_t pulse_count;
+    int64_t transition_count;
+    int64_t completed_count;
+    int64_t interrupted_count;
+    int64_t barrier_blocked_count;
 
     double camera_x;
     double camera_vel_x;
@@ -98,12 +98,12 @@ typedef struct dog_arena_state_t {
 typedef struct dog_timeline_t dog_timeline_t;
 
 DOG_API dog_arena_data_t dog_default_data(void);
-DOG_API dog_timeline_t* dog_timeline_create(const dog_arena_data_t* data, uint32_t stride);
+DOG_API dog_timeline_t* dog_timeline_create(const dog_arena_data_t* data, uint64_t stride);
 DOG_API void dog_timeline_destroy(dog_timeline_t* tl);
 DOG_API int dog_timeline_step(dog_timeline_t* tl, const dog_arena_cmd_t* cmds, uint32_t count);
-DOG_API int dog_timeline_seek(const dog_timeline_t* tl, uint32_t tick, dog_arena_state_t* out_state);
-DOG_API int dog_timeline_rewind(dog_timeline_t* tl, uint32_t tick);
-DOG_API dog_timeline_t* dog_timeline_fork(const dog_timeline_t* tl, uint32_t at_tick);
+DOG_API int dog_timeline_seek(const dog_timeline_t* tl, uint64_t tick, dog_arena_state_t* out_state);
+DOG_API int dog_timeline_rewind(dog_timeline_t* tl, uint64_t tick);
+DOG_API dog_timeline_t* dog_timeline_fork(const dog_timeline_t* tl, uint64_t at_tick);
 DOG_API int dog_timeline_refold(dog_timeline_t* tl, const dog_arena_data_t* new_data);
 DOG_API int dog_timeline_head(const dog_timeline_t* tl, dog_arena_state_t* out_state);
 DOG_API int64_t dog_timeline_tick(const dog_timeline_t* tl);

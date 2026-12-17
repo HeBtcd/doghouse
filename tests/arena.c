@@ -14,6 +14,9 @@ int main(void) {
     EXPECT(dog_timeline_step(a, NULL, 0));
     EXPECT(!dog_timeline_seek(a, 3, &x) && x.tick == 0);
     EXPECT(!dog_timeline_fork(a, 3) && !dog_timeline_rewind(a, 3));
+    const uint64_t far = (UINT64_C(1) << 32) + 1;
+    EXPECT(!dog_timeline_seek(a, far, &x) && !dog_timeline_fork(a, far));
+    EXPECT(!dog_timeline_rewind(a, far) && dog_timeline_tick(a) == 2);
     dog_timeline_t* b = dog_timeline_fork(a, 2);
     EXPECT(b && dog_timeline_step(a, &channel, 1) && dog_timeline_step(b, NULL, 0));
     EXPECT(dog_timeline_head(a, &x) && dog_timeline_head(b, &y));

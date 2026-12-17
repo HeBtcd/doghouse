@@ -6,6 +6,8 @@
 #include <cstdlib>
 #include <functional>
 #include <iostream>
+#include <map>
+#include <random>
 #include <optional>
 #include <vector>
 
@@ -13,6 +15,7 @@
 #include "dog/batch.hpp"
 #include "dog/dual.hpp"
 #include "dog/frame.hpp"
+#include "dog/map.hpp"
 #include "dog/stream.hpp"
 #include "dog/solve.hpp"
 #include "dog/timeline.hpp"
@@ -41,7 +44,7 @@ struct SparseWorld {
     using Output = void;
     static State initial(Data) { return {}; }
     static dog::Result<State> transition(State s, Command index, Data value) {
-        s.set_transient(index, value, 1);
+        s.set(index, value);
         return {std::move(s)};
     }
 };
@@ -52,18 +55,18 @@ void test_parallel_worlds() {
     {
         std::vector<int> initial(129);
         auto root = Array::build(initial, pool);
-        dog::WorldBatch<Array> batch;
-        batch.fork_from(root, 512);
-        std::vector<uint32_t> locations(batch.worlds.size());
+        std::vector<Array> worlds(512, root);
+        std::vector<std::size_t> jobs(worlds.size());
+        for (std::size_t i = 0; i < jobs.size(); ++i) jobs[i] = i;
         for (uint32_t round = 0; round < 8; ++round) {
-            for (std::size_t i = 0; i < locations.size(); ++i)
-                locations[i] = static_cast<uint32_t>((i + round * 17) % initial.size());
-            dog::step_parallel<SparseWorld>(batch,
-                [&](std::size_t i) { return locations[i]; },
-                [round](std::size_t i) { return int(i + 1 + round * 1000); });
-            for (std::size_t i = 0; i < locations.size(); ++i) {
-                DOG_ASSERT(batch.worlds[i].get(locations[i]) == int(i + 1 + round * 1000));
-                DOG_ASSERT(root.get(locations[i]) == 0);
+            auto location = [&](std::size_t i) { return static_cast<uint32_t>((i + round * 17) % initial.size()); };
+            worlds = dog::parallel_map(worlds, std::span<const std::size_t>(jobs),
+                [&](const auto& source, std::size_t i) {
+                    return SparseWorld::transition(source[i], location(i), int(i + 1 + round * 1000)).state;
+                });
+            for (auto i : jobs) {
+                DOG_ASSERT(worlds[i].get(location(i)) == int(i + 1 + round * 1000));
+                DOG_ASSERT(root.get(location(i)) == 0);
             }
         }
     }
@@ -79,7 +82,8 @@ void test_paged_history() {
     }
     const std::array<int, 2> extra{-1,-2};
     for (auto k : {0u,1u,63u,64u,65u,127u,128u,1023u,1024u,1025u,16384u,16399u,18001u}) {
-        auto copy = commands.prefix_clone(k);
+        auto copy = commands;
+        copy.truncate(k);
         copy.append(extra);
         DOG_ASSERT(copy.count() == k + 1 && copy.at(k)[0] == -1);
         for (uint32_t i = 0; i < k; ++i) {
@@ -134,10 +138,10 @@ void test_stream() {
         auto f = s.fork(8);
         DOG_ASSERT(f && f->rewind(7) && f->push(13) && f->input(8) == 13);
         f->refold(3);
-        DOG_ASSERT(f->head() == 123 && f->output() == 39 && s.at(8)->state == 72);
+        DOG_ASSERT(f->head() == 123 && f->last()->output == 39 && s.at(8)->state == 72);
         DOG_ASSERT(f->rewind(0) && !f->last() && !f->input(1) && f->head() == 0);
         std::vector<int> seen;
-        const auto record = [&](uint32_t n, int input, const auto& entry) {
+        const auto record = [&](uint64_t n, int input, const auto& entry) {
             DOG_ASSERT(input == static_cast<int>(n) && entry.output == input * 2);
             seen.push_back(input);
         };
@@ -211,12 +215,98 @@ void test_history_boundaries() {
     DOG_ASSERT(flags[0] && !flags[1] && flags[2]);
 }
 
+void test_explicit_root() {
+    using History = dog::Timeline<EventMachine>;
+    const auto old = History(8);
+    for (uint64_t stride : {0u, 1u, 7u}) {
+        auto branch = History::from(old.head(), 8, stride);
+        DOG_ASSERT(branch.tick() == 0 && !branch.last() && branch.seek(0)->amount == 8);
+        for (int i = 0; i < 96; ++i) DOG_ASSERT(branch.push(2));
+        DOG_ASSERT(branch.evaluate(72, 92)->state.amount == 152);
+        auto fork = *branch.fork(73);
+        fork.refold(92);
+        DOG_ASSERT(fork.data() == 92 && fork.head().amount == 154 && fork.at(7)->state.amount == 22);
+        DOG_ASSERT(fork.rewind(0) && !fork.last() && fork.head().amount == 8);
+        fork.refold(11);
+        DOG_ASSERT(fork.head().amount == 8 && fork.push(-1) && fork.head().amount == 7);
+        DOG_ASSERT(branch.data() == 8 && branch.head().amount == 200 && old.tick() == 0);
+    }
+    auto gain = dog::Timeline<Accumulator>::from(3, 2, 1);
+    DOG_ASSERT(gain.push(5) && gain.evaluate(1, 3)->state == 18);
+    gain.refold(4);
+    DOG_ASSERT(gain.head() == 23 && gain.output() == 20);
+    const uint64_t far = (uint64_t{1} << 32) + 1;
+    static_assert(std::same_as<decltype(gain.tick()), uint64_t>);
+    DOG_ASSERT(!gain.input(far) && !gain.at(far) && !gain.fork(far) && !gain.seek(far));
+    DOG_ASSERT(!gain.visit(0, far, [](auto&&...) {}) && !gain.evaluate(far, 5));
+    DOG_ASSERT(!gain.rewind(far) && gain.tick() == 1);
+    dog::CommandLog<int> log;
+    const auto batch = std::array{1, 2};
+    log.append(batch);
+    log.append(batch);
+    log.truncate(far);
+    DOG_ASSERT(log.count() == 2 && log.at(1)[1] == 2);
+}
+
+void test_sparse_history() {
+    using Key = uint64_t;
+    using Map = dog::PersistentMap<Key, int>;
+    constexpr Key high = Key{1} << 32;
+    constexpr Key top = Key{1} << 63;
+    const Key points[] = {0, 1, 15, 16, 17, 255, 256, high-1, high, high+1, top-1, top, top+1, UINT64_MAX};
+    Map source;
+    int value = 0;
+    for (Key k : points) source.set(k, ++value);
+    for (Key stop : points) {
+        auto branch = source;
+        branch.truncate(stop);
+        for (Key k : points) {
+            DOG_ASSERT(source.find(k));
+            DOG_ASSERT(branch.find(k) == (k < stop ? source.find(k) : nullptr));
+        }
+        branch.set(stop, -7);
+        DOG_ASSERT(*branch.find(stop) == -7 && *source.find(stop) > 0);
+    }
+    Map actual;
+    std::map<Key, int> oracle;
+    std::mt19937_64 random(11);
+    for (int i = 0; i < 2048; ++i) {
+        const auto before = actual;
+        const auto previous = oracle;
+        const auto k = i % 3 ? points[random() % std::size(points)] : random();
+        switch (random() % 6) {
+        case 0: actual.erase(k); oracle.erase(k); break;
+        case 1: actual.truncate(k); oracle.erase(oracle.lower_bound(k), oracle.end()); break;
+        default: actual.set(k, i); oracle[k] = i;
+        }
+        auto mirror = previous;
+        std::optional<Key> last;
+        before.diff_against(actual, std::equal_to<>{}, [&](Key key, const int* x, const int* y) {
+            DOG_ASSERT(!last || *last < key);
+            last = key;
+            DOG_ASSERT(x == before.find(key) && y == actual.find(key));
+            DOG_ASSERT(x ? *x == previous.at(key) : !previous.contains(key));
+            DOG_ASSERT(y ? *y == oracle.at(key) : !oracle.contains(key));
+            if (y) mirror[key] = *y;
+            else mirror.erase(key);
+        });
+        DOG_ASSERT(mirror == oracle);
+        for (const auto& [id, v] : oracle) DOG_ASSERT(actual.find(id) && *actual.find(id) == v);
+    }
+    auto fork = source;
+    fork.erase(high);
+    fork.set(high + 2, -2);
+    int compared = 0;
+    source.diff_against(fork, [&](int a, int b) { ++compared; return a == b; }, [](auto...) {});
+    DOG_ASSERT(compared == 0 && source.find(top) == fork.find(top));
+}
+
 void test_observations() {
     using A = dog::PersistentArray<double>;
     A::Pool pool;
     auto a = A::build(std::array{0.0}, pool);
     auto b = a.fork();
-    b.set_transient(0, -0.0, 1);
+    b.set(0, -0.0);
     const auto signed_equal = [](double x, double y) { return x == y && std::signbit(x) == std::signbit(y); };
     int changes = 0;
     auto count = [&](auto, auto, auto) { ++changes; };
@@ -292,6 +382,8 @@ void test_solver_boundaries() {
 
 int main() {
     test_history_boundaries();
+    test_explicit_root();
+    test_sparse_history();
     test_observations();
     test_solver_boundaries();
     test_paged_history();

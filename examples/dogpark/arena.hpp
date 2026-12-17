@@ -85,18 +85,18 @@ struct ArenaData {
 };
 
 struct ArenaState {
-    int32_t tick = 0;
+    int64_t tick = 0;
     double hero_x = 0.0;
     double hero_z = 0.0;
     double hero_vel_x = 0.0;
     double hero_vel_z = 0.0;
     int32_t door_open = 0;
-    int32_t door_blocked_count = 0;
+    int64_t door_blocked_count = 0;
 
     int32_t hero_hp = 0;
     int32_t dummy_hp = 0;
     double total_damage_dealt = 0.0;
-    int32_t combo_hits = 0;
+    int64_t combo_hits = 0;
 
     ComboPhase phase = ComboPhase::Idle;
     int32_t phase_elapsed = 0;
@@ -109,14 +109,14 @@ struct ArenaState {
     int32_t channel_active = 0;
     int32_t channel_remaining = 0;
 
-    int32_t buf_attack_expire = -1;
-    int32_t buf_channel_expire = -1;
+    int64_t buf_attack_expire = -1;
+    int64_t buf_channel_expire = -1;
 
-    int32_t pulse_count = 0;
-    int32_t transition_count = 0;
-    int32_t completed_count = 0;
-    int32_t interrupted_count = 0;
-    int32_t barrier_blocked_count = 0;
+    int64_t pulse_count = 0;
+    int64_t transition_count = 0;
+    int64_t completed_count = 0;
+    int64_t interrupted_count = 0;
+    int64_t barrier_blocked_count = 0;
 
     double camera_x = 0.0;
     double camera_vel_x = 0.0;
@@ -152,16 +152,16 @@ inline void apply_damage(double& total_damage_dealt, int32_t& dummy_hp, double d
 }
 
 inline void step_arena_core(
-    int32_t& tick,
+    int64_t& tick,
     double& hero_x,
     double& hero_z,
     double& hero_vel_x,
     double& hero_vel_z,
     int32_t& door_open,
-    int32_t& door_blocked_count,
+    int64_t& door_blocked_count,
     int32_t& dummy_hp,
     double& total_damage_dealt,
-    int32_t& combo_hits,
+    int64_t& combo_hits,
     ComboPhase& phase,
     int32_t& phase_elapsed,
     int32_t& cooldown_remaining,
@@ -170,13 +170,13 @@ inline void step_arena_core(
     int32_t& aura_period_counter,
     int32_t& channel_active,
     int32_t& channel_remaining,
-    int32_t& buf_attack_expire,
-    int32_t& buf_channel_expire,
-    int32_t& pulse_count,
-    int32_t& transition_count,
-    int32_t& completed_count,
-    int32_t& interrupted_count,
-    int32_t& barrier_blocked_count,
+    int64_t& buf_attack_expire,
+    int64_t& buf_channel_expire,
+    int64_t& pulse_count,
+    int64_t& transition_count,
+    int64_t& completed_count,
+    int64_t& interrupted_count,
+    int64_t& barrier_blocked_count,
     double& camera_x,
     double& camera_vel_x,
     double& camera_target_x,
@@ -185,7 +185,7 @@ inline void step_arena_core(
     std::span<const ArenaCommand> cmds,
     const ArenaData& data
 ) noexcept {
-    const int32_t current_tick = tick;
+    const int64_t current_tick = tick;
     if (buf_attack_expire <= current_tick) buf_attack_expire = -1;
     if (buf_channel_expire <= current_tick) buf_channel_expire = -1;
 
@@ -201,10 +201,10 @@ inline void step_arena_core(
             door_open = door_open == 0 ? 1 : 0;
             break;
         case CommandKind::BufferAttack:
-            buf_attack_expire = current_tick + data.buffer_window_ticks;
+            buf_attack_expire = current_tick + std::min<int64_t>(data.buffer_window_ticks, INT64_MAX - current_tick);
             break;
         case CommandKind::StartChannel:
-            buf_channel_expire = current_tick + data.buffer_window_ticks;
+            buf_channel_expire = current_tick + std::min<int64_t>(data.buffer_window_ticks, INT64_MAX - current_tick);
             break;
         case CommandKind::InterruptChannel:
             if (channel_active != 0) {
@@ -435,12 +435,12 @@ struct ArenaBatchSoA {
     double* camera_vel_x = nullptr;
     double* camera_target_x = nullptr;
 
-    int32_t* tick = nullptr;
+    int64_t* tick = nullptr;
     int32_t* door_open = nullptr;
-    int32_t* door_blocked_count = nullptr;
+    int64_t* door_blocked_count = nullptr;
     int32_t* hero_hp = nullptr;
     int32_t* dummy_hp = nullptr;
-    int32_t* combo_hits = nullptr;
+    int64_t* combo_hits = nullptr;
     int32_t* phase = nullptr;
     int32_t* phase_elapsed = nullptr;
     int32_t* cooldown_remaining = nullptr;
@@ -449,13 +449,13 @@ struct ArenaBatchSoA {
     int32_t* aura_period_counter = nullptr;
     int32_t* channel_active = nullptr;
     int32_t* channel_remaining = nullptr;
-    int32_t* buf_attack_expire = nullptr;
-    int32_t* buf_channel_expire = nullptr;
-    int32_t* pulse_count = nullptr;
-    int32_t* transition_count = nullptr;
-    int32_t* completed_count = nullptr;
-    int32_t* interrupted_count = nullptr;
-    int32_t* barrier_blocked_count = nullptr;
+    int64_t* buf_attack_expire = nullptr;
+    int64_t* buf_channel_expire = nullptr;
+    int64_t* pulse_count = nullptr;
+    int64_t* transition_count = nullptr;
+    int64_t* completed_count = nullptr;
+    int64_t* interrupted_count = nullptr;
+    int64_t* barrier_blocked_count = nullptr;
     int32_t* camera_settled = nullptr;
     int32_t* skin_tier = nullptr;
     uint32_t* checksum = nullptr;
@@ -465,7 +465,8 @@ struct ArenaBatchSoA {
             const std::size_t aligned_slots = (count + 7u) & ~std::size_t{7};
             const std::size_t dbl_bytes = aligned_slots * sizeof(double);
             const std::size_t i32_bytes = aligned_slots * sizeof(int32_t);
-            const std::size_t total_bytes = 64u + 8u * dbl_bytes + 24u * i32_bytes;
+            const std::size_t i64_bytes = aligned_slots * sizeof(int64_t);
+            const std::size_t total_bytes = 64u + 8u * dbl_bytes + 10u * i64_bytes + 14u * i32_bytes;
             backing = std::make_unique<std::byte[]>(total_bytes);
             capacity = aligned_slots;
 
@@ -473,6 +474,11 @@ struct ArenaBatchSoA {
             auto next_dbl = [&]() -> double* {
                 auto* p = reinterpret_cast<double*>(ptr);
                 ptr += dbl_bytes;
+                return p;
+            };
+            auto next_i64 = [&]() -> int64_t* {
+                auto* p = reinterpret_cast<int64_t*>(ptr);
+                ptr += i64_bytes;
                 return p;
             };
             auto next_i32 = [&]() -> int32_t* {
@@ -490,12 +496,12 @@ struct ArenaBatchSoA {
             camera_vel_x = next_dbl();
             camera_target_x = next_dbl();
 
-            tick = next_i32();
+            tick = next_i64();
             door_open = next_i32();
-            door_blocked_count = next_i32();
+            door_blocked_count = next_i64();
             hero_hp = next_i32();
             dummy_hp = next_i32();
-            combo_hits = next_i32();
+            combo_hits = next_i64();
             phase = next_i32();
             phase_elapsed = next_i32();
             cooldown_remaining = next_i32();
@@ -504,13 +510,13 @@ struct ArenaBatchSoA {
             aura_period_counter = next_i32();
             channel_active = next_i32();
             channel_remaining = next_i32();
-            buf_attack_expire = next_i32();
-            buf_channel_expire = next_i32();
-            pulse_count = next_i32();
-            transition_count = next_i32();
-            completed_count = next_i32();
-            interrupted_count = next_i32();
-            barrier_blocked_count = next_i32();
+            buf_attack_expire = next_i64();
+            buf_channel_expire = next_i64();
+            pulse_count = next_i64();
+            transition_count = next_i64();
+            completed_count = next_i64();
+            interrupted_count = next_i64();
+            barrier_blocked_count = next_i64();
             camera_settled = next_i32();
             skin_tier = next_i32();
             checksum = reinterpret_cast<uint32_t*>(next_i32());

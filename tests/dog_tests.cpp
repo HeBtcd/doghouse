@@ -163,6 +163,16 @@ void test_timeline_and_batch() {
     DOG_ASSERT(arena.head().door_open == 0 && arena.seek(1)->door_open == 1);
     DOG_ASSERT(arena.push({}) && arena.head().tick == 3 && arena.input(3)->empty());
 
+    auto boundary = ArenaSim::initial(ArenaData{});
+    boundary.tick = UINT32_MAX;
+    boundary.channel_active = 1;
+    boundary.channel_remaining = 10;
+    auto resumed = dog::Timeline<ArenaSim>::from(boundary);
+    const std::array channel{ArenaCommand{CommandKind::StartChannel, 0., 0., 0}};
+    DOG_ASSERT(resumed.push(channel) && resumed.head().tick == int64_t{1} << 32);
+    DOG_ASSERT(resumed.head().buf_channel_expire == int64_t{UINT32_MAX} + ArenaData{}.buffer_window_ticks);
+    DOG_ASSERT(resumed.rewind(0) && resumed.head() == boundary);
+
     const ArenaData base_data{};
     constexpr uint32_t kTicks = 150;
     constexpr uint32_t kStride = 16;
@@ -231,12 +241,10 @@ void test_timeline_and_batch() {
     }
     DOG_ASSERT(tl.head() == ref);
 
-    // ArenaBatchSoA vs WorldBatch<ArenaState> exact parity
     constexpr std::size_t kBatchW = 64;
     ArenaBatchSoA soa;
     soa.fork_from(expected[20], kBatchW);
-    dog::WorldBatch<ArenaState> wb;
-    wb.fork_from(expected[20], kBatchW);
+    std::vector<ArenaState> worlds(kBatchW, expected[20]);
     std::vector<std::vector<ArenaCommand>> batch_cmds(kBatchW);
     for (int32_t t = 0; t < 40; ++t) {
         for (std::size_t w = 0; w < kBatchW; ++w) {
@@ -246,12 +254,9 @@ void test_timeline_and_batch() {
             [&](std::size_t w) { return std::span<const ArenaCommand>(batch_cmds[w]); },
             [&](std::size_t) -> const ArenaData& { return base_data; }
         );
-        wb.step_all<ArenaSim>(
-            [&](std::size_t w) { return std::span<const ArenaCommand>(batch_cmds[w]); },
-            [&](std::size_t) -> const ArenaData& { return base_data; }
-        );
         for (std::size_t w = 0; w < kBatchW; ++w) {
-            DOG_ASSERT(soa.read_world(w) == wb.worlds[w]);
+            worlds[w] = ArenaSim::transition(worlds[w], batch_cmds[w], base_data).state;
+            DOG_ASSERT(soa.read_world(w) == worlds[w]);
         }
     }
     std::cout << "[PASS] test_timeline_and_batch\n";
@@ -267,7 +272,7 @@ void test_slab_and_persistent_array() {
         auto pa0 = dog::PersistentArray<ArenaState>::build(empty_vec, pool);
         DOG_ASSERT(pa0.size() == 0u);
         auto pa0_copy = pa0.fork();
-        pa0.diff_against(pa0_copy, std::equal_to<>{}, [](uint32_t, const ArenaState&, const ArenaState&) {
+        pa0.diff_against(pa0_copy, std::equal_to<>{}, [](uint64_t, const ArenaState&, const ArenaState&) {
             DOG_ASSERT(false);
         });
 
@@ -276,11 +281,11 @@ void test_slab_and_persistent_array() {
         auto pa1_fork = pa1.fork();
         ArenaState s1 = pa1_fork.get(0u);
         s1.tick = 42;
-        pa1_fork.set_transient(0u, s1, 1ULL);
+        pa1_fork.set(0u, s1);
         DOG_ASSERT(pa1.get(0u).tick == 0);
         DOG_ASSERT(pa1_fork.get(0u).tick == 42);
         std::size_t diffs = 0;
-        pa1_fork.diff_against(pa1, std::equal_to<>{}, [&](uint32_t idx, const ArenaState& a, const ArenaState& b) {
+        pa1_fork.diff_against(pa1, std::equal_to<>{}, [&](uint64_t idx, const ArenaState& a, const ArenaState& b) {
             DOG_ASSERT(idx == 0u && a.tick == 42 && b.tick == 0);
             ++diffs;
         });
@@ -310,17 +315,15 @@ void test_slab_and_persistent_array() {
         }
 
         uint64_t rng = 0x123456789ABCDEF0ULL;
-        uint64_t edit_id = 10;
         for (int32_t t = 0; t < 100; ++t) {
             for (std::size_t b = 0; b < kBranches; ++b) {
-                ++edit_id;
                 for (int k = 0; k < 15; ++k) {
                     const uint32_t idx = static_cast<uint32_t>(splitmix64(rng) % kN);
                     ArenaState s = mirrors[b][idx];
                     const auto cmds = make_cmds(static_cast<uint32_t>(b) * 1000u + idx, t);
                     s = ArenaSim::transition(s, cmds, data).state;
                     mirrors[b][idx] = s;
-                    branches[b].set_transient(idx, s, edit_id);
+                    branches[b].set(idx, s);
                 }
             }
             if (t == 50) {
@@ -342,10 +345,10 @@ void test_slab_and_persistent_array() {
                 }
             }
             std::vector<uint32_t> got_diff_ids;
-            branches[b].diff_against(root, std::equal_to<>{}, [&](uint32_t idx, const ArenaState& a, const ArenaState& b_val) {
+            branches[b].diff_against(root, std::equal_to<>{}, [&](uint64_t idx, const ArenaState& a, const ArenaState& b_val) {
                 DOG_ASSERT(a == mirrors[b][idx]);
                 DOG_ASSERT(b_val == root_vec[idx]);
-                got_diff_ids.push_back(idx);
+                got_diff_ids.push_back(static_cast<uint32_t>(idx));
             });
             std::sort(got_diff_ids.begin(), got_diff_ids.end());
             DOG_ASSERT(got_diff_ids == expected_diff_ids);
@@ -649,7 +652,7 @@ void test_capi_roundtrip() {
         DOG_ASSERT(dog_timeline_step(ctl, ccmds.data(), static_cast<uint32_t>(ccmds.size())));
         DOG_ASSERT(cpptl.push(cmds));
     }
-    DOG_ASSERT(dog_timeline_tick(ctl) == cpptl.tick());
+    DOG_ASSERT(dog_timeline_tick(ctl) == static_cast<int64_t>(cpptl.tick()));
 
     dog_arena_state_t chead{};
     DOG_ASSERT(dog_timeline_head(ctl, &chead));
@@ -664,7 +667,7 @@ void test_capi_roundtrip() {
     // Fork at tick 15
     dog_timeline_t* cfork = dog_timeline_fork(ctl, 15u);
     auto cppfork = cpptl.fork(15u).value();
-    DOG_ASSERT(dog_timeline_tick(cfork) == cppfork.tick());
+    DOG_ASSERT(dog_timeline_tick(cfork) == static_cast<int64_t>(cppfork.tick()));
 
     for (uint32_t t = 15u; t < 30u; ++t) {
         const auto cmds = make_cmds(42u, static_cast<int32_t>(t));

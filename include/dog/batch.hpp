@@ -6,7 +6,6 @@
 #include <span>
 #include <type_traits>
 #include <vector>
-#include "dog/world.hpp"
 
 namespace dog {
 
@@ -29,16 +28,6 @@ auto parallel_map(const Seed& seed, std::span<const Job> jobs, const Run& run) {
         for (auto& slot : slots) results.push_back(std::move(*slot));
         return results;
     }
-}
-
-template<Machine Sim, class CmdsFn, class DataFn>
-void step_parallel(WorldBatch<typename Sim::State>& batch,
-                   const CmdsFn& commands, const DataFn& data) {
-    auto& worlds = batch.worlds;
-    std::for_each(std::execution::par, worlds.begin(), worlds.end(), [&](auto& world) {
-        const auto index = static_cast<std::size_t>(&world - worlds.data());
-        world = Sim::transition(std::move(world), commands(index), data(index)).state;
-    });
 }
 
 }
