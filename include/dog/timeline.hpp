@@ -7,51 +7,52 @@
 #include <utility>
 #include <vector>
 #include "dog/world.hpp"
+#include "dog/pages.hpp"
 
 namespace dog {
 
 template <typename Cmd>
 class CommandLog {
+    static constexpr uint32_t width = 64;
+    struct Block {
+        std::vector<Cmd> commands;
+        std::array<std::size_t, width + 1> offsets{};
+        void copy_prefix(const Block& from, uint32_t n) {
+            std::copy_n(from.offsets.begin(), n + 1, offsets.begin());
+            commands.reserve(std::max<std::size_t>(width, offsets[n] + 1));
+            commands.assign(from.commands.begin(), from.commands.begin() + offsets[n]);
+        }
+    };
+    detail::Pages<Block, width> pages_;
+
 public:
-    CommandLog() = default;
-
     void append(std::span<const Cmd> cmds) {
-        flat_cmds_.insert(flat_cmds_.end(), cmds.begin(), cmds.end());
-        tick_offsets_.push_back(static_cast<uint32_t>(flat_cmds_.size()));
+        pages_.append([&](Block& b, uint32_t slot) {
+            if (!cmds.empty()) {
+                if (!slot) b.commands.reserve(std::max<std::size_t>(width, cmds.size()));
+                b.commands.insert(b.commands.end(), cmds.begin(), cmds.end());
+            }
+            b.offsets[slot + 1] = b.commands.size();
+        });
     }
 
-    void truncate(uint32_t tick) {
-        if (tick >= count()) return;
-        flat_cmds_.resize(tick_offsets_[tick]);
-        tick_offsets_.resize(static_cast<std::size_t>(tick) + 1u);
-    }
+    void truncate(uint32_t tick) { pages_.truncate(tick); }
 
-    uint32_t count() const noexcept {
-        return static_cast<uint32_t>(tick_offsets_.size() - 1u);
-    }
+    uint32_t count() const noexcept { return static_cast<uint32_t>(pages_.size()); }
 
     std::span<const Cmd> at(uint32_t tick) const {
         assert(tick < count());
-        const uint32_t begin = tick_offsets_[tick];
-        const uint32_t end = tick_offsets_[tick + 1u];
-        return std::span<const Cmd>(flat_cmds_.data() + begin, end - begin);
+        const auto& b = pages_.block(tick);
+        const auto slot = tick % width;
+        const auto first = b.offsets[slot];
+        return std::span<const Cmd>(b.commands).subspan(first, b.offsets[slot + 1] - first);
     }
 
     CommandLog prefix_clone(uint32_t tick) const {
-        const uint32_t clamped = std::min(tick, count());
-        CommandLog out;
-        const uint32_t cmd_end = tick_offsets_[clamped];
-        out.flat_cmds_.assign(flat_cmds_.begin(), flat_cmds_.begin() + cmd_end);
-        out.tick_offsets_.assign(
-            tick_offsets_.begin(),
-            tick_offsets_.begin() + static_cast<std::ptrdiff_t>(clamped) + 1
-        );
+        CommandLog out(*this);
+        out.truncate(tick);
         return out;
     }
-
-private:
-    std::vector<Cmd> flat_cmds_;
-    std::vector<uint32_t> tick_offsets_{0};
 };
 
 template <LinearSim Sim>
@@ -61,19 +62,38 @@ public:
     using Command = typename Sim::Command;
     using Data = typename Sim::Data;
 
+private:
+    static constexpr uint32_t width = 8;
+    struct Block {
+        std::vector<State> checkpoints;
+        void copy_prefix(const Block& from, uint32_t n) {
+            checkpoints.reserve(width);
+            checkpoints.assign(from.checkpoints.begin(), from.checkpoints.begin() + n);
+        }
+    };
+    using Checkpoints = detail::Pages<Block, width>;
+
+    void checkpoint() {
+        checkpoints_.append([&](Block& b, uint32_t slot) {
+            if (!slot) b.checkpoints.reserve(width);
+            b.checkpoints.push_back(head_);
+        });
+    }
+
+public:
     Timeline(Sim sim, Data data, uint32_t stride = 64)
         : sim_(std::move(sim))
         , data_(std::move(data))
         , head_(sim_.init(data_))
         , stride_(stride > 0 ? stride : 1u) {
-        checkpoints_.push_back(head_);
+        checkpoint();
     }
 
     void step(std::span<const Command> cmds) {
         sim_.step(head_, cmds, data_);
         log_.append(cmds);
         if ((log_.count() % stride_) == 0u) {
-            checkpoints_.push_back(head_);
+            checkpoint();
         }
     }
 
@@ -85,7 +105,7 @@ public:
         }
         const uint32_t cp_idx = target / stride_;
         const uint32_t base_tick = cp_idx * stride_;
-        State s = checkpoints_[cp_idx];
+        State s = checkpoints_.block(cp_idx).checkpoints[cp_idx % width];
         for (uint32_t t = base_tick; t < target; ++t) {
             sim_.step(s, log_.at(t), data_);
         }
@@ -96,18 +116,14 @@ public:
         if (tick >= log_.count()) return;
         head_ = seek(tick);
         log_.truncate(tick);
-        const std::size_t keep_cps = static_cast<std::size_t>(tick / stride_) + 1u;
-        checkpoints_.resize(keep_cps);
+        checkpoints_.truncate(uint64_t(tick / stride_) + 1);
     }
 
     Timeline fork(uint32_t at_tick) const {
         const uint32_t clamped = std::min(at_tick, log_.count());
         CommandLog<Command> child_log = log_.prefix_clone(clamped);
-        const std::size_t keep_cps = static_cast<std::size_t>(clamped / stride_) + 1u;
-        std::vector<State> child_cps(
-            checkpoints_.begin(),
-            checkpoints_.begin() + static_cast<std::ptrdiff_t>(keep_cps)
-        );
+        Checkpoints child_cps = checkpoints_;
+        child_cps.truncate(uint64_t(clamped / stride_) + 1);
         State child_head = seek(clamped);
         return Timeline(
             sim_,
@@ -122,17 +138,13 @@ public:
     void refold(const Data& new_data) {
         data_ = new_data;
         const uint32_t n = log_.count();
-        checkpoints_.clear();
-        checkpoints_.reserve(static_cast<std::size_t>(n / stride_) + 1u);
-        State s = sim_.init(data_);
-        checkpoints_.push_back(s);
+        checkpoints_ = {};
+        head_ = sim_.init(data_);
+        checkpoint();
         for (uint32_t t = 0; t < n; ++t) {
-            sim_.step(s, log_.at(t), data_);
-            if (((t + 1u) % stride_) == 0u) {
-                checkpoints_.push_back(s);
-            }
+            sim_.step(head_, log_.at(t), data_);
+            if ((t + 1u) % stride_ == 0u) checkpoint();
         }
-        head_ = std::move(s);
     }
 
     const State& head() const noexcept { return head_; }
@@ -145,7 +157,7 @@ private:
         Sim sim,
         Data data,
         CommandLog<Command> log,
-        std::vector<State> checkpoints,
+        Checkpoints checkpoints,
         State head,
         uint32_t stride
     )
@@ -159,7 +171,7 @@ private:
     Sim sim_;
     Data data_;
     CommandLog<Command> log_;
-    std::vector<State> checkpoints_;
+    Checkpoints checkpoints_;
     State head_;
     uint32_t stride_;
 };

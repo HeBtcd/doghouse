@@ -1,6 +1,8 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
+#include <mutex>
 #include <array>
 #include <bit>
 #include <cassert>
@@ -47,28 +49,34 @@ public:
 
     template <typename... Args>
     T* create(Args&&... args) {
-        if (!free_head_) {
-            allocate_chunk();
+        Slot* s;
+        {
+            std::lock_guard guard(mutex_);
+            if (!free_head_) allocate_chunk();
+            s = free_head_;
+            free_head_ = s->next;
+            ++live_count_;
         }
-        Slot* s = free_head_;
-        free_head_ = s->next;
-        T* ptr = std::construct_at(reinterpret_cast<T*>(s->storage), std::forward<Args>(args)...);
-        ++live_count_;
-        return ptr;
+        return std::construct_at(reinterpret_cast<T*>(s->storage), std::forward<Args>(args)...);
     }
 
     void destroy(T* ptr) noexcept {
         if (!ptr) return;
         std::destroy_at(ptr);
+        std::lock_guard guard(mutex_);
         Slot* s = reinterpret_cast<Slot*>(ptr);
         s->next = free_head_;
         free_head_ = s;
         --live_count_;
     }
 
-    std::size_t live_count() const noexcept { return live_count_; }
+    std::size_t live_count() const noexcept {
+        std::lock_guard guard(mutex_);
+        return live_count_;
+    }
 
     std::size_t allocated_bytes() const noexcept {
+        std::lock_guard guard(mutex_);
         return chunks_.size() * chunk_capacity_ * sizeof(Slot);
     }
 
@@ -88,6 +96,7 @@ private:
         chunks_.push_back(std::move(chunk));
     }
 
+    mutable std::mutex mutex_;
     std::size_t chunk_capacity_;
     std::vector<std::unique_ptr<Slot[]>> chunks_;
     Slot* free_head_ = nullptr;
@@ -98,7 +107,7 @@ template <typename Value>
 class PersistentArray {
 public:
     struct Node {
-        uint32_t refcount = 1;
+        std::atomic<uint32_t> refcount{1};
         uint32_t bitmap = 0;
         uint64_t edit_id = 0;
         bool is_leaf = false;
@@ -244,12 +253,12 @@ private:
 
     static void retain(Node* n) noexcept {
         if (n) {
-            ++n->refcount;
+            n->refcount.fetch_add(1, std::memory_order_relaxed);
         }
     }
 
     static void release(Node* n, Pool* pool) noexcept {
-        if (!n || --n->refcount != 0u) return;
+        if (!n || n->refcount.fetch_sub(1, std::memory_order_acq_rel) != 1u) return;
         if (!n->is_leaf) {
             uint32_t bm = n->bitmap;
             while (bm != 0u) {
@@ -298,7 +307,7 @@ private:
         Pool* pool
     ) {
         if (lvl == 0u) {
-            if (n->refcount == 1u && n->edit_id == edit_id) {
+            if (n->refcount.load(std::memory_order_acquire) == 1u && n->edit_id == edit_id) {
                 n->payload.value = val;
                 return n;
             }
@@ -310,7 +319,7 @@ private:
         const uint32_t shift = (lvl - 1u) * 5u;
         const uint32_t slot = (idx >> shift) & 31u;
 
-        if (n->refcount == 1u && n->edit_id == edit_id) {
+        if (n->refcount.load(std::memory_order_acquire) == 1u && n->edit_id == edit_id) {
             n->payload.children[slot] = set_recursive(
                 n->payload.children[slot], lvl - 1u, idx, val, edit_id, pool);
             return n;

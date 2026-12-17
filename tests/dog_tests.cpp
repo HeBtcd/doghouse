@@ -10,6 +10,7 @@
 
 #include "arena.hpp"
 #include "dog/capi.h"
+#include "dog/batch.hpp"
 #include "dog/dual.hpp"
 #include "dog/frame.hpp"
 #include "dog/stream.hpp"
@@ -710,6 +711,88 @@ struct Accumulator {
 };
 
 struct Captured : Accumulator { int hidden{}; };
+
+struct SparseWorld {
+    using State = dog::PersistentArray<int>;
+    using Command = uint32_t;
+    using Data = int;
+    State init(Data) const { return {}; }
+    void step(State& s, std::span<const Command> commands, Data value) const {
+        for (auto i : commands) s.set_transient(i, value, 1);
+    }
+};
+
+void test_parallel_worlds() {
+    using Array = SparseWorld::State;
+    Array::Pool pool(32);
+    {
+        std::vector<int> initial(129);
+        auto root = Array::build(initial, pool);
+        dog::WorldBatch<Array> batch;
+        batch.fork_from(root, 512);
+        std::vector<uint32_t> locations(batch.worlds.size());
+        for (uint32_t round = 0; round < 8; ++round) {
+            for (std::size_t i = 0; i < locations.size(); ++i)
+                locations[i] = static_cast<uint32_t>((i + round * 17) % initial.size());
+            dog::step_parallel(batch, SparseWorld{},
+                [&](std::size_t i) { return std::span<const uint32_t>(&locations[i], 1); },
+                [round](std::size_t i) { return int(i + 1 + round * 1000); });
+            for (std::size_t i = 0; i < locations.size(); ++i) {
+                DOG_ASSERT(batch.worlds[i].get(locations[i]) == int(i + 1 + round * 1000));
+                DOG_ASSERT(root.get(locations[i]) == 0);
+            }
+        }
+    }
+    DOG_ASSERT(pool.live_count() == 0);
+    std::cout << "[PASS] test_parallel_worlds\n";
+}
+
+void test_paged_history() {
+    dog::CommandLog<int> commands;
+    for (int n = 0; n < 18001; ++n) {
+        std::array<int, 3> sample{n,n+1,n+2};
+        commands.append(std::span<const int>(sample).first(std::size_t(n%4)));
+    }
+    const std::array<int, 2> extra{-1,-2};
+    for (auto k : {0u,1u,63u,64u,65u,127u,128u,1023u,1024u,1025u,16384u,16399u,18001u}) {
+        auto copy = commands.prefix_clone(k);
+        copy.append(extra);
+        DOG_ASSERT(copy.count() == k + 1 && copy.at(k)[0] == -1);
+        for (uint32_t i = 0; i < k; ++i) {
+            DOG_ASSERT(copy.at(i).size() == i%4);
+            if (i%4) {
+                DOG_ASSERT(copy.at(i).back() == int(i + i%4 - 1));
+                if (i/64 + 1 < k/64) DOG_ASSERT(copy.at(i).data() == commands.at(i).data());
+            }
+        }
+    }
+    using History = dog::Stream<Accumulator>;
+    History base(1, 3);
+    for (int i = 0; i < 60000; ++i) DOG_ASSERT(base.push(1));
+    std::vector<uint32_t> points{0,1,63,64,65,127,128,1023,1024,1025,1088,
+                                16383,16384,16385,16448,49152,59999,60000};
+    auto outcomes = dog::parallel_map(base, std::span<const uint32_t>(points),
+        [](const History& src, uint32_t n) {
+            auto child = src.fork(n);
+            DOG_ASSERT(child && child->head() == int(n));
+            for (int j = 0; j < 2049; ++j) DOG_ASSERT(child->push(-1));
+            DOG_ASSERT(child->at(n)->state == int(n));
+            DOG_ASSERT(child->at(n + 1111)->state == int(n)-1111);
+            DOG_ASSERT(child->rewind(n+1) && child->push(3));
+            return child->head();
+        });
+    for (std::size_t i = 0; i < points.size(); ++i) DOG_ASSERT(outcomes[i] == int(points[i]) + 2);
+    auto survivor = base.fork(59999);
+    DOG_ASSERT(base.rewind(127));
+    for (int i = 0; i < 20000; ++i) DOG_ASSERT(base.push(2));
+    DOG_ASSERT(base.head() == 40127 && base.at(16385)->state == 32643);
+    DOG_ASSERT(survivor->head() == 59999 && survivor->at(16400)->state == 16400);
+    survivor->refold(2);
+    DOG_ASSERT(survivor->at(51111) == survivor->evaluate(51111, 2));
+    DOG_ASSERT(!survivor->evaluate(60000, 2));
+    DOG_ASSERT(base.input(128) == 2 && survivor->input(128) == 1);
+    std::cout << "[PASS] test_paged_history\n";
+}
 static_assert(dog::Machine<Accumulator>);
 static_assert(!dog::Machine<Captured>);
 
@@ -768,6 +851,8 @@ void test_stream() {
 }  // namespace
 
 int main() {
+    test_paged_history();
+    test_parallel_worlds();
     test_stream();
     test_dual_dynamics();
     test_timeline_and_batch();

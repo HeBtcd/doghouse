@@ -82,6 +82,15 @@ public:
         return history_.seek(step);
     }
 
+    std::optional<Entry> evaluate(uint32_t through, const Data& params) const {
+        if (through > tick()) return std::nullopt;
+        Entry result{M::initial(params), {}};
+        for (uint32_t n = 0; n < through; ++n) {
+            result = M::transition(result.state, history_.log().at(n).front(), params);
+        }
+        return result;
+    }
+
     std::optional<Stream> fork(uint32_t step) const {
         if (step > tick()) return std::nullopt;
         return Stream(history_.fork(step));

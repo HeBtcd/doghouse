@@ -6,14 +6,23 @@ Zero-dependency C++20 computable world core (`namespace dog`) for deterministic 
 
 | Header | Primitive | Role |
 |---|---|---|
+| [`batch.hpp`](include/dog/batch.hpp) | `dog::parallel_map`, `dog::step_parallel` | Independent work over a shared seed with ordered results. |
 | [`stream.hpp`](include/dog/stream.hpp) | `dog::Machine`, `dog::Result`, `dog::Stream` | State and output are independent. One input per step, strict bounds, checkpointed branches and ordered output ranges. |
 | [`frame.hpp`](include/dog/frame.hpp) | `dog::FrameStamp` | Decide whether a view can reuse history across render frames with independent simulation steps. |
 | [`dual.hpp`](include/dog/dual.hpp) | `dog::Dual<K>` | Forward-mode dual numbers (`val`, `grad[K]`) and differentiable math (`sqrt`, `exp`, `expm1`, `sin`, `cos`, `abs`, `max`, `min`, `clamp`, `isfinite`, `primal`) |
-| [`world.hpp`](include/dog/world.hpp) | `dog::LinearSim`, `dog::SlabPool<T>`, `dog::PersistentArray<V>`, `dog::WorldBatch<S>` | Concept-checked deterministic sim interface, chunked free-list slab allocator, 32-way bitmapped persistent radix trie with `edit_id` transient batching and O(1) subtree-skipping `diff_against`, and contiguous parallel rollout batch |
-| [`timeline.hpp`](include/dog/timeline.hpp) | `dog::CommandLog<C>`, `dog::Timeline<Sim>` | Flat command log with periodic checkpointing for `step`, `seek`, `rewind`, `fork`, and `refold` |
+| [`world.hpp`](include/dog/world.hpp) | `dog::LinearSim`, `dog::SlabPool<T>`, `dog::PersistentArray<V>`, `dog::WorldBatch<S>` | Concept-checked deterministic sim interface, chunked free-list slab allocator, 32-way bitmapped persistent radix trie with `edit_id` transient batching and O(1) subtree-skipping `diff_against`, and contiguous world storage |
+| [`timeline.hpp`](include/dog/timeline.hpp) | `dog::CommandLog<C>`, `dog::Timeline<Sim>` | Shared pages for commands and checkpoints for `step`, `seek`, `rewind`, `fork`, and `refold` |
 | [`view.hpp`](include/dog/view.hpp) | `dog::IndexedDeltaView<P>` | Zero-allocation generation-stamped DBSP indexed Z-set delta projector (`mark_dirty`, `commit`) |
 | [`solve.hpp`](include/dog/solve.hpp) | `dog::run_map_elites`, `dog::adam_solve<K>` | Deterministic 2D MAP-Elites behavioral archive illumination and cosine-annealed Adam optimizer over `Dual<K>` |
 | [`capi.h`](include/dog/capi.h) | `dog_timeline_t` C99 ABI | Shared-library boundary (`dog_capi`) exposing timeline create/step/seek/rewind/fork/refold/head/tick |
+
+## Forking and parallel execution
+
+`fork(tick())` shares both histories and copies the current state, parameters and simulation object. Its work is independent of history length for fixed-size values. Each writer detaches at most its partial command page (64 batches) and partial checkpoint page (8 states). A historical fork trims the index down to the requested prefix and replays fewer than one checkpoint interval. The index uses 16-way path copying with bounded depth for 32-bit steps. A large individual batch or expensive state copy can still dominate. Views from `log().at()` borrow storage until mutation.
+
+`stream.evaluate(n, params)` replays original inputs through step n under new data without modifying the source or building checkpoints. Use `fork` when you want to append a different future, and `refold` to retain a new history of checkpoints.
+
+[`batch.hpp`](include/dog/batch.hpp) exposes `parallel_map(seed, jobs, run)` for ordered independent experiments and `step_parallel` for `WorldBatch`. The serial `step_all` remains available. These use the C++ parallel execution policy, whose scheduling depends on the platform standard library. MSVC uses its worker pool. Some libstdc++ configurations require TBB for parallel execution. Keep the seed read-only for the whole batch and mutate only private forks. Workers must not throw or depend on execution order. Output order equals job order. PersistentArray branches share nodes with atomic ownership and synchronize slab allocation. The pool must outlive every branch. Concurrent mutation of the same branch is unsupported.
 
 ## State and output
 
