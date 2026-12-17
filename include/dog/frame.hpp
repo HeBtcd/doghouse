@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 
 namespace dog {
 
@@ -16,12 +17,26 @@ struct FrameStamp {
 
     bool operator==(const FrameStamp&) const = default;
 
+    constexpr bool same_view(const FrameStamp& other) const noexcept {
+        return view == other.view && eye == other.eye && epoch == other.epoch;
+    }
+
     constexpr bool follows(const FrameStamp& previous) const noexcept {
-        return frame > previous.frame && frame - previous.frame == 1 &&
-               step >= previous.step && view == previous.view && epoch == previous.epoch &&
-               eye == previous.eye && generation == previous.generation &&
+        return same_view(previous) && frame > previous.frame && frame - previous.frame == 1 &&
+               step >= previous.step && generation == previous.generation &&
                width == previous.width && height == previous.height;
     }
 };
+
+template<class Compatible>
+constexpr std::span<const FrameStamp> history_suffix(std::span<const FrameStamp> history,
+                                                      const FrameStamp& next, Compatible&& compatible) {
+    auto i = history.size();
+    const auto* newer = &next;
+    while (i && compatible(*newer, history[i - 1])) {
+        newer = &history[--i];
+    }
+    return history.subspan(i);
+}
 
 }

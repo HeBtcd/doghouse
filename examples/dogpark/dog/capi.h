@@ -100,13 +100,13 @@ typedef struct dog_timeline_t dog_timeline_t;
 DOG_API dog_arena_data_t dog_default_data(void);
 DOG_API dog_timeline_t* dog_timeline_create(const dog_arena_data_t* data, uint32_t stride);
 DOG_API void dog_timeline_destroy(dog_timeline_t* tl);
-DOG_API void dog_timeline_step(dog_timeline_t* tl, const dog_arena_cmd_t* cmds, uint32_t count);
-DOG_API void dog_timeline_seek(const dog_timeline_t* tl, uint32_t tick, dog_arena_state_t* out_state);
-DOG_API void dog_timeline_rewind(dog_timeline_t* tl, uint32_t tick);
+DOG_API int dog_timeline_step(dog_timeline_t* tl, const dog_arena_cmd_t* cmds, uint32_t count);
+DOG_API int dog_timeline_seek(const dog_timeline_t* tl, uint32_t tick, dog_arena_state_t* out_state);
+DOG_API int dog_timeline_rewind(dog_timeline_t* tl, uint32_t tick);
 DOG_API dog_timeline_t* dog_timeline_fork(const dog_timeline_t* tl, uint32_t at_tick);
-DOG_API void dog_timeline_refold(dog_timeline_t* tl, const dog_arena_data_t* new_data);
-DOG_API void dog_timeline_head(const dog_timeline_t* tl, dog_arena_state_t* out_state);
-DOG_API uint32_t dog_timeline_tick(const dog_timeline_t* tl);
+DOG_API int dog_timeline_refold(dog_timeline_t* tl, const dog_arena_data_t* new_data);
+DOG_API int dog_timeline_head(const dog_timeline_t* tl, dog_arena_state_t* out_state);
+DOG_API int64_t dog_timeline_tick(const dog_timeline_t* tl);
 
 #ifdef __cplusplus
 }

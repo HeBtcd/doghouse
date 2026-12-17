@@ -1,10 +1,12 @@
 #pragma once
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include "dog/dual.hpp"
 #include "dog/world.hpp"
@@ -356,21 +358,21 @@ inline void step_arena_core(
 
 struct ArenaSim {
     using State = ArenaState;
-    using Command = ArenaCommand;
+    using Command = std::span<const ArenaCommand>;
+    using Output = void;
     using Data = ArenaData;
 
     static uint32_t compute_checksum(const ArenaState& s) noexcept {
-        auto q = [](double v) -> int64_t {
-            return static_cast<int64_t>(std::llround(v * 1000000.0));
-        };
+        auto bits = [](double v) { return std::bit_cast<int64_t>(v); };
         const int64_t vals[] = {
-            s.tick, q(s.hero_x), q(s.hero_z), q(s.hero_vel_x), q(s.hero_vel_z),
+            s.tick, bits(s.hero_x), bits(s.hero_z), bits(s.hero_vel_x), bits(s.hero_vel_z),
             s.door_open, s.door_blocked_count, s.hero_hp, s.dummy_hp,
-            q(s.total_damage_dealt), s.combo_hits, static_cast<int64_t>(s.phase),
-            s.phase_elapsed, s.cooldown_remaining, s.aura_active, s.channel_active,
+            bits(s.total_damage_dealt), s.combo_hits, static_cast<int64_t>(s.phase),
+            s.phase_elapsed, s.cooldown_remaining, s.aura_active, s.aura_remaining, s.aura_period_counter,
+            s.channel_active, s.channel_remaining, s.buf_attack_expire, s.buf_channel_expire,
             s.pulse_count, s.transition_count, s.completed_count,
             s.interrupted_count, s.barrier_blocked_count,
-            q(s.camera_x), s.camera_settled, s.skin_tier
+            bits(s.camera_x), bits(s.camera_vel_x), bits(s.camera_target_x), s.camera_settled, s.skin_tier
         };
         uint32_t h = 2166136261u;
         for (int64_t v : vals) {
@@ -383,7 +385,7 @@ struct ArenaSim {
         return h;
     }
 
-    ArenaState init(const ArenaData& data) const noexcept {
+    static ArenaState initial(const ArenaData& data) noexcept {
         ArenaState s{};
         s.tick = 0;
         s.hero_x = 1.5;
@@ -399,7 +401,7 @@ struct ArenaSim {
         return s;
     }
 
-    void step(ArenaState& s, std::span<const ArenaCommand> cmds, const ArenaData& data) const noexcept {
+    static dog::Result<State> transition(State s, Command cmds, const Data& data) noexcept {
         detail::step_arena_core(
             s.tick, s.hero_x, s.hero_z, s.hero_vel_x, s.hero_vel_z,
             s.door_open, s.door_blocked_count, s.dummy_hp, s.total_damage_dealt, s.combo_hits,
@@ -413,10 +415,11 @@ struct ArenaSim {
             s.skin_tier, cmds, data
         );
         s.checksum = compute_checksum(s);
+        return {s};
     }
 };
 
-static_assert(dog::LinearSim<ArenaSim>);
+static_assert(dog::Machine<ArenaSim>);
 
 struct ArenaBatchSoA {
     std::size_t world_count = 0;
@@ -628,20 +631,18 @@ inline AssetKind hero_asset_for_tier(int32_t tier) noexcept {
     return AssetKind::HeroV3;
 }
 
-inline bool project_arena_row(
+inline std::optional<ArenaViewRow> project_arena_row(
     const ArenaState& s,
-    ArenaViewRow& out,
     double center_x = 4.5,
     double center_z = 0.0,
     double radius_sq = 16.0
 ) noexcept {
-    if (s.hero_hp <= 0) {
-        return false;
-    }
+    if (s.hero_hp <= 0) return std::nullopt;
     const double dx = s.hero_x - center_x;
     const double dz = s.hero_z - center_z;
     const bool visible = (dx * dx + dz * dz) <= radius_sq;
-    out = ArenaViewRow{
+    if (!visible) return std::nullopt;
+    return ArenaViewRow{
         hero_asset_for_tier(s.skin_tier),
         s.door_open != 0 ? AssetKind::DoorOpen : AssetKind::DoorClosed,
         s.aura_active != 0,
@@ -651,7 +652,6 @@ inline bool project_arena_row(
         s.hero_z,
         s.hero_hp
     };
-    return visible;
 }
 
 template <int K>

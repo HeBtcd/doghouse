@@ -6,6 +6,9 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <stdexcept>
+#include <utility>
 #include <vector>
 #include "dog/dual.hpp"
 
@@ -32,29 +35,25 @@ struct EvalResult {
 
 template <typename Genotype>
 struct ArchiveCell {
-    bool occupied = false;
-    Genotype genotype{};
-    EvalResult eval{};
+    Genotype genotype;
+    EvalResult eval;
 };
 
 template <typename Genotype>
 struct MapElitesResult {
-    std::vector<ArchiveCell<Genotype>> grid;
+    std::vector<std::optional<ArchiveCell<Genotype>>> grid;
     uint32_t bins_x = 0;
     uint32_t bins_y = 0;
     uint32_t filled = 0;
     double qd_score = 0.0;
     uint64_t evals = 0;
-    double wall_ms = 0.0;
+    uint64_t outside = 0;
     uint64_t checksum_acc = 0;
 };
 
 namespace detail {
 
 inline uint64_t xorshift64star(uint64_t& s) noexcept {
-    if (s == 0ULL) {
-        s = 0x9e3779b97f4a7c15ULL;
-    }
     s ^= s >> 12;
     s ^= s << 25;
     s ^= s >> 27;
@@ -71,11 +70,14 @@ MapElitesResult<Genotype> run_map_elites(
     EvalFn&& eval
 ) {
     MapElitesResult<Genotype> res;
-    res.bins_x = std::max(1u, cfg.bins_x);
-    res.bins_y = std::max(1u, cfg.bins_y);
+    if (!cfg.bins_x || !cfg.bins_y || !(cfg.max_x > cfg.min_x) || !(cfg.max_y > cfg.min_y) ||
+        !std::isfinite(cfg.max_x - cfg.min_x) || !std::isfinite(cfg.max_y - cfg.min_y))
+        throw std::invalid_argument("MAP-Elites requires nonempty axes with finite, positive extents");
+    res.bins_x = cfg.bins_x;
+    res.bins_y = cfg.bins_y;
     res.grid.resize(static_cast<std::size_t>(res.bins_x) * res.bins_y);
 
-    std::vector<uint32_t> occupied;
+    std::vector<std::size_t> occupied;
     occupied.reserve(res.grid.size());
 
     uint64_t rng = cfg.seed;
@@ -84,32 +86,24 @@ MapElitesResult<Genotype> run_map_elites(
         res.checksum_acc = res.checksum_acc * 1315423911ULL + r.checksum + 1ULL;
         ++res.evals;
 
-        const double nx = (cfg.max_x > cfg.min_x)
-            ? (r.bx - cfg.min_x) / (cfg.max_x - cfg.min_x)
-            : 0.0;
-        const double ny = (cfg.max_y > cfg.min_y)
-            ? (r.by - cfg.min_y) / (cfg.max_y - cfg.min_y)
-            : 0.0;
-
-        const int64_t ix = static_cast<int64_t>(std::floor(nx * static_cast<double>(res.bins_x)));
-        const int64_t iy = static_cast<int64_t>(std::floor(ny * static_cast<double>(res.bins_y)));
-        const uint32_t bx = static_cast<uint32_t>(
-            std::clamp<int64_t>(ix, 0, static_cast<int64_t>(res.bins_x) - 1));
-        const uint32_t by = static_cast<uint32_t>(
-            std::clamp<int64_t>(iy, 0, static_cast<int64_t>(res.bins_y) - 1));
-        const uint32_t idx = by * res.bins_x + bx;
-
+        if (!(cfg.min_x <= r.bx && r.bx <= cfg.max_x && cfg.min_y <= r.by && r.by <= cfg.max_y)) {
+            ++res.outside;
+            return;
+        }
+        if (!std::isfinite(r.fitness)) throw std::domain_error("Nonfinite elite fitness");
+        const auto bin = [](double x, double lo, double hi, uint32_t count) {
+            const double scaled = (x - lo) / (hi - lo) * count;
+            return scaled >= count ? count - 1 : static_cast<uint32_t>(scaled);
+        };
+        const auto x = bin(r.bx, cfg.min_x, cfg.max_x, res.bins_x);
+        const auto y = bin(r.by, cfg.min_y, cfg.max_y, res.bins_y);
+        const auto idx = std::size_t(y) * res.bins_x + x;
         auto& cell = res.grid[idx];
-        if (!cell.occupied) {
-            cell.occupied = true;
-            cell.genotype = g;
-            cell.eval = r;
+        if (!cell) {
             occupied.push_back(idx);
             ++res.filled;
-        } else if (r.fitness > cell.eval.fitness) {
-            cell.genotype = g;
-            cell.eval = r;
         }
+        if (!cell || r.fitness > cell->eval.fitness) cell.emplace(ArchiveCell<Genotype>{g, r});
     };
 
     const uint32_t init_n = std::min(cfg.init_samples, cfg.evaluations);
@@ -123,18 +117,17 @@ MapElitesResult<Genotype> run_map_elites(
             Genotype g = sample(rng);
             insert(g, eval(g));
         } else {
-            const uint32_t parent_idx = occupied[detail::xorshift64star(rng) % occupied.size()];
-            Genotype child = mutate(res.grid[parent_idx].genotype, rng);
+            const auto parent_idx = occupied[detail::xorshift64star(rng) % occupied.size()];
+            Genotype child = mutate(res.grid[parent_idx]->genotype, rng);
             insert(child, eval(child));
         }
     }
 
     double qd = 0.0;
-    for (uint32_t idx : occupied) {
-        qd += res.grid[idx].eval.fitness;
+    for (auto idx : occupied) {
+        qd += res.grid[idx]->eval.fitness;
     }
     res.qd_score = qd;
-    res.wall_ms = 0.0;
     return res;
 }
 
@@ -143,7 +136,7 @@ struct AdamConfig {
     double beta1 = 0.9;
     double beta2 = 0.999;
     double eps = 1e-8;
-    double tol_loss = 1e-12;
+    std::optional<double> tol_loss;
     double tol_grad = 1e-9;
     uint32_t max_iters = 500;
 };
@@ -151,12 +144,19 @@ struct AdamConfig {
 template <int K>
 struct AdamResult {
     std::array<double, K> params{};
-    double final_loss = 0.0;
+    std::optional<double> final_loss;
     uint32_t iters = 0;
-    double wall_ms = 0.0;
 };
 
-template <int K, typename LossGradFn>
+template<class F, int K>
+concept DualLoss = requires(F& f, const std::array<Dual<K>, K>& p) {
+    { f(p) } -> std::same_as<Dual<K>>;
+};
+
+template<int K, typename LossGradFn>
+    requires DualLoss<LossGradFn, K> || requires(LossGradFn& f, const std::array<double, K>& p) {
+        { f(p) } -> std::same_as<Dual<K>>;
+    }
 AdamResult<K> adam_solve(
     std::array<double, K> init,
     const std::array<double, K>& lo,
@@ -169,33 +169,35 @@ AdamResult<K> adam_solve(
     std::array<double, K> p = init;
     for (int i = 0; i < K; ++i) {
         const auto idx = static_cast<std::size_t>(i);
+        if (!(lo[idx] <= hi[idx])) throw std::invalid_argument("Empty Adam parameter interval");
         p[idx] = std::clamp(p[idx], lo[idx], hi[idx]);
     }
     std::array<double, K> m{};
     std::array<double, K> v{};
 
-    double best_loss = 1e300;
+    std::optional<double> best_loss;
     std::array<double, K> best_p = p;
     uint32_t used_iters = 0;
 
     constexpr double kPi = 3.14159265358979323846;
 
-    for (uint32_t iter = 1; iter <= cfg.max_iters; ++iter) {
-        used_iters = iter;
+    while (used_iters < cfg.max_iters) {
+        const auto iter = ++used_iters;
 
         Dual<K> loss;
-        if constexpr (std::invocable<LossGradFn&, const std::array<Dual<K>, K>&>) {
+        if constexpr (DualLoss<LossGradFn, K>) {
             std::array<Dual<K>, K> dparams;
             for (int i = 0; i < K; ++i) {
                 dparams[static_cast<std::size_t>(i)] = Dual<K>::var(
                     p[static_cast<std::size_t>(i)], i);
             }
-            loss = eval_fn(dparams);
+            loss = eval_fn(std::as_const(dparams));
         } else {
-            loss = eval_fn(p);
+            loss = eval_fn(std::as_const(p));
         }
 
-        if (loss.val < best_loss) {
+        if (!dog::isfinite(loss)) throw std::domain_error("Adam received nonfinite loss or gradient");
+        if (!best_loss || loss.val < *best_loss) {
             best_loss = loss.val;
             best_p = p;
         }
@@ -206,7 +208,7 @@ AdamResult<K> adam_solve(
             grad_sq += g * g;
         }
         const double grad_norm = std::sqrt(grad_sq);
-        if (loss.val <= cfg.tol_loss || grad_norm <= cfg.tol_grad) {
+        if ((cfg.tol_loss && loss.val <= *cfg.tol_loss) || grad_norm <= cfg.tol_grad) {
             break;
         }
 
@@ -219,7 +221,7 @@ AdamResult<K> adam_solve(
 
         for (int i = 0; i < K; ++i) {
             const auto idx = static_cast<std::size_t>(i);
-            const double g = std::clamp(loss.grad[idx], -100.0, 100.0);
+            const double g = loss.grad[idx];
             m[idx] = cfg.beta1 * m[idx] + (1.0 - cfg.beta1) * g;
             v[idx] = cfg.beta2 * v[idx] + (1.0 - cfg.beta2) * g * g;
             const double m_hat = m[idx] / b1_corr;
@@ -229,7 +231,7 @@ AdamResult<K> adam_solve(
         }
     }
 
-    return AdamResult<K>{best_p, best_loss, used_iters, 0.0};
+    return AdamResult<K>{best_p, best_loss, used_iters};
 }
 
 } // namespace dog

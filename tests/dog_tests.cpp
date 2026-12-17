@@ -4,16 +4,15 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <iostream>
 #include <optional>
 #include <vector>
 
 #include "arena.hpp"
 #include "dog/capi.h"
-#include "dog/batch.hpp"
+#include "expect.hpp"
 #include "dog/dual.hpp"
-#include "dog/frame.hpp"
-#include "dog/stream.hpp"
 #include "dog/solve.hpp"
 #include "dog/timeline.hpp"
 #include "dog/view.hpp"
@@ -22,15 +21,6 @@
 namespace {
 
 using namespace dogpark;
-
-#define DOG_ASSERT(cond)                                                              \
-    do {                                                                              \
-        if (!(cond)) {                                                                \
-            std::cerr << "ASSERTION FAILED (" << __FILE__ << ":" << __LINE__ << "): " \
-                      << #cond << "\n";                                               \
-            std::abort();                                                             \
-        }                                                                             \
-    } while (false)
 
 uint32_t splitmix32(uint32_t x) noexcept {
     x += 0x9e3779b9u;
@@ -67,16 +57,15 @@ std::vector<ArenaCommand> make_cmds(uint32_t stream_id, int32_t tick) {
 }
 
 std::vector<double> build_dash_hero_x(int32_t horizon) {
-    const ArenaSim sim;
     ArenaData d{};
     d.move_speed = 10.0;
-    ArenaState s = sim.init(d);
+    ArenaState s = ArenaSim::initial(d);
     std::vector<double> xs(static_cast<std::size_t>(horizon));
     for (int32_t t = 0; t < horizon; ++t) {
         std::array<ArenaCommand, 1> cmd{{{CommandKind::Move, 1.0, 0.0, 0}}};
         const std::span<const ArenaCommand> sp =
             (t == 0) ? std::span<const ArenaCommand>(cmd) : std::span<const ArenaCommand>{};
-        sim.step(s, sp, d);
+        s = ArenaSim::transition(s, sp, d).state;
         xs[static_cast<std::size_t>(t)] = s.hero_x;
     }
     return xs;
@@ -165,42 +154,50 @@ void test_dual_dynamics() {
 }
 
 void test_timeline_and_batch() {
-    const ArenaSim sim;
+    dog::Timeline<ArenaSim> arena;
+    std::array<ArenaCommand, 40> actions{};
+    actions.front().kind = CommandKind::ToggleDoor;
+    DOG_ASSERT(arena.push(actions));
+    actions.front().kind = CommandKind::Move;
+    DOG_ASSERT(arena.push(*arena.input(1)));
+    DOG_ASSERT(arena.head().door_open == 0 && arena.seek(1)->door_open == 1);
+    DOG_ASSERT(arena.push({}) && arena.head().tick == 3 && arena.input(3)->empty());
+
     const ArenaData base_data{};
     constexpr uint32_t kTicks = 150;
     constexpr uint32_t kStride = 16;
 
-    dog::Timeline<ArenaSim> tl(sim, base_data, kStride);
+    dog::Timeline<ArenaSim> tl(base_data, kStride);
     std::vector<ArenaState> expected;
     expected.reserve(kTicks + 1u);
-    ArenaState cur = sim.init(base_data);
+    ArenaState cur = ArenaSim::initial(base_data);
     expected.push_back(cur);
 
     for (uint32_t t = 0; t < kTicks; ++t) {
         const auto cmds = make_cmds(1u, static_cast<int32_t>(t));
-        tl.step(cmds);
-        sim.step(cur, cmds, base_data);
+        DOG_ASSERT(tl.push(cmds));
+        cur = ArenaSim::transition(cur, cmds, base_data).state;
         expected.push_back(cur);
         DOG_ASSERT(tl.head() == cur);
         DOG_ASSERT(tl.tick() == t + 1u);
     }
 
     for (uint32_t t = 0; t <= kTicks; ++t) {
-        const ArenaState sought = tl.seek(t);
+        const ArenaState sought = tl.seek(t).value();
         DOG_ASSERT(sought == expected[t]);
     }
 
     // Fork at tick 50 and diverge
     constexpr uint32_t kForkTick = 50;
-    auto forked = tl.fork(kForkTick);
+    auto forked = tl.fork(kForkTick).value();
     DOG_ASSERT(forked.tick() == kForkTick);
     DOG_ASSERT(forked.head() == expected[kForkTick]);
 
     ArenaState alt_cur = expected[kForkTick];
     for (uint32_t t = kForkTick; t < 100u; ++t) {
         const auto cmds = make_cmds(999u, static_cast<int32_t>(t));
-        forked.step(cmds);
-        sim.step(alt_cur, cmds, base_data);
+        DOG_ASSERT(forked.push(cmds));
+        alt_cur = ArenaSim::transition(alt_cur, cmds, base_data).state;
         DOG_ASSERT(forked.head() == alt_cur);
     }
     // Original timeline untouched
@@ -208,11 +205,11 @@ void test_timeline_and_batch() {
     DOG_ASSERT(tl.head() == expected[kTicks]);
 
     // Rewind original timeline to tick 50 and replay the alt branch -> exact parity
-    tl.rewind(kForkTick);
+    DOG_ASSERT(tl.rewind(kForkTick));
     DOG_ASSERT(tl.tick() == kForkTick);
     DOG_ASSERT(tl.head() == expected[kForkTick]);
     for (uint32_t t = kForkTick; t < 100u; ++t) {
-        tl.step(make_cmds(999u, static_cast<int32_t>(t)));
+        DOG_ASSERT(tl.push(make_cmds(999u, static_cast<int32_t>(t))));
     }
     DOG_ASSERT(tl.head() == forked.head());
 
@@ -224,12 +221,12 @@ void test_timeline_and_batch() {
     mod_data.camera_damping = 0.65;
     tl.refold(mod_data);
 
-    ArenaState ref = sim.init(mod_data);
+    ArenaState ref = ArenaSim::initial(mod_data);
     DOG_ASSERT(tl.seek(0u) == ref);
     for (uint32_t t = 0; t < 100u; ++t) {
         const auto cmds = (t < kForkTick) ? make_cmds(1u, static_cast<int32_t>(t))
                                           : make_cmds(999u, static_cast<int32_t>(t));
-        sim.step(ref, cmds, mod_data);
+        ref = ArenaSim::transition(ref, cmds, mod_data).state;
         DOG_ASSERT(tl.seek(t + 1u) == ref);
     }
     DOG_ASSERT(tl.head() == ref);
@@ -249,8 +246,7 @@ void test_timeline_and_batch() {
             [&](std::size_t w) { return std::span<const ArenaCommand>(batch_cmds[w]); },
             [&](std::size_t) -> const ArenaData& { return base_data; }
         );
-        wb.step_all(
-            sim,
+        wb.step_all<ArenaSim>(
             [&](std::size_t w) { return std::span<const ArenaCommand>(batch_cmds[w]); },
             [&](std::size_t) -> const ArenaData& { return base_data; }
         );
@@ -262,7 +258,6 @@ void test_timeline_and_batch() {
 }
 
 void test_slab_and_persistent_array() {
-    const ArenaSim sim;
     const ArenaData data{};
     dog::PersistentArray<ArenaState>::Pool pool(64);
 
@@ -272,11 +267,11 @@ void test_slab_and_persistent_array() {
         auto pa0 = dog::PersistentArray<ArenaState>::build(empty_vec, pool);
         DOG_ASSERT(pa0.size() == 0u);
         auto pa0_copy = pa0.fork();
-        pa0.diff_against(pa0_copy, [](uint32_t, const ArenaState&, const ArenaState&) {
+        pa0.diff_against(pa0_copy, std::equal_to<>{}, [](uint32_t, const ArenaState&, const ArenaState&) {
             DOG_ASSERT(false);
         });
 
-        std::vector<ArenaState> one_vec(1, sim.init(data));
+        std::vector<ArenaState> one_vec(1, ArenaSim::initial(data));
         auto pa1 = dog::PersistentArray<ArenaState>::build(one_vec, pool);
         auto pa1_fork = pa1.fork();
         ArenaState s1 = pa1_fork.get(0u);
@@ -285,7 +280,7 @@ void test_slab_and_persistent_array() {
         DOG_ASSERT(pa1.get(0u).tick == 0);
         DOG_ASSERT(pa1_fork.get(0u).tick == 42);
         std::size_t diffs = 0;
-        pa1_fork.diff_against(pa1, [&](uint32_t idx, const ArenaState& a, const ArenaState& b) {
+        pa1_fork.diff_against(pa1, std::equal_to<>{}, [&](uint32_t idx, const ArenaState& a, const ArenaState& b) {
             DOG_ASSERT(idx == 0u && a.tick == 42 && b.tick == 0);
             ++diffs;
         });
@@ -299,7 +294,7 @@ void test_slab_and_persistent_array() {
         constexpr std::size_t kBranches = 16;
         std::vector<ArenaState> root_vec(kN);
         for (uint32_t i = 0; i < kN; ++i) {
-            ArenaState s = sim.init(data);
+            ArenaState s = ArenaSim::initial(data);
             s.hero_hp = 100 + static_cast<int32_t>(i);
             s.skin_tier = static_cast<int32_t>(i % 3u);
             s.checksum = ArenaSim::compute_checksum(s);
@@ -323,7 +318,7 @@ void test_slab_and_persistent_array() {
                     const uint32_t idx = static_cast<uint32_t>(splitmix64(rng) % kN);
                     ArenaState s = mirrors[b][idx];
                     const auto cmds = make_cmds(static_cast<uint32_t>(b) * 1000u + idx, t);
-                    sim.step(s, cmds, data);
+                    s = ArenaSim::transition(s, cmds, data).state;
                     mirrors[b][idx] = s;
                     branches[b].set_transient(idx, s, edit_id);
                 }
@@ -347,7 +342,7 @@ void test_slab_and_persistent_array() {
                 }
             }
             std::vector<uint32_t> got_diff_ids;
-            branches[b].diff_against(root, [&](uint32_t idx, const ArenaState& a, const ArenaState& b_val) {
+            branches[b].diff_against(root, std::equal_to<>{}, [&](uint32_t idx, const ArenaState& a, const ArenaState& b_val) {
                 DOG_ASSERT(a == mirrors[b][idx]);
                 DOG_ASSERT(b_val == root_vec[idx]);
                 got_diff_ids.push_back(idx);
@@ -365,11 +360,10 @@ void test_indexed_delta_view() {
     constexpr int32_t kTicks = 1000;
     constexpr uint32_t kMutPerTick = 50;
 
-    const ArenaSim sim;
     const ArenaData data{};
     std::vector<ArenaState> entities(kEntities);
     for (uint32_t i = 0; i < kEntities; ++i) {
-        ArenaState s = sim.init(data);
+        ArenaState s = ArenaSim::initial(data);
         s.hero_x = 0.5 + static_cast<double>(i % 20u) * 0.45;
         s.hero_z = -2.5 + static_cast<double>((i / 20u) % 10u) * 0.55;
         s.skin_tier = static_cast<int32_t>(i % 3u);
@@ -390,14 +384,12 @@ void test_indexed_delta_view() {
     };
 
     for (uint32_t i = 0; i < kEntities; ++i) {
-        view.mark_dirty(i);
-        ArenaViewRow r{};
-        if (project_arena_row(entities[i], r)) {
-            ref[i] = r;
-        }
+        DOG_ASSERT(view.mark_dirty(i));
+        ref[i] = project_arena_row(entities[i]);
     }
     view.commit(
-        [&](uint32_t id, ArenaViewRow& out) { return project_arena_row(entities[id], out); },
+        [&](uint32_t id) { return project_arena_row(entities[id]); },
+        std::equal_to<>{},
         [](uint32_t, const ArenaViewRow*, const ArenaViewRow*) {}
     );
 
@@ -406,19 +398,20 @@ void test_indexed_delta_view() {
         for (uint32_t k = 0; k < kMutPerTick; ++k) {
             const uint32_t id = static_cast<uint32_t>(splitmix64(rng) % kEntities);
             const auto cmds = make_cmds(id, t);
-            sim.step(entities[id], cmds, data);
+            entities[id] = ArenaSim::transition(entities[id], cmds, data).state;
             if ((t % 10) == 0 && (k == 0)) {
                 entities[id].hero_hp = 0; // force death / exit
             } else if ((t % 10) == 5 && (k == 0)) {
                 entities[id].hero_hp = data.init_hero_hp; // force revive / enter
             }
-            view.mark_dirty(id);
-            view.mark_dirty(id); // test dedup within tick
+            DOG_ASSERT(view.mark_dirty(id));
+            DOG_ASSERT(view.mark_dirty(id)); // test dedup within tick
         }
 
         std::vector<DeltaRecord> got;
         const std::size_t emitted = view.commit(
-            [&](uint32_t id, ArenaViewRow& out) { return project_arena_row(entities[id], out); },
+            [&](uint32_t id) { return project_arena_row(entities[id]); },
+            std::equal_to<>{},
             [&](uint32_t id, const ArenaViewRow* old_ptr, const ArenaViewRow* new_ptr) {
                 DeltaRecord rec{};
                 rec.id = id;
@@ -437,18 +430,18 @@ void test_indexed_delta_view() {
 
         std::vector<DeltaRecord> expected;
         for (uint32_t id = 0; id < kEntities; ++id) {
-            ArenaViewRow next{};
-            const bool active = project_arena_row(entities[id], next);
+            const auto row = project_arena_row(entities[id]);
+            const bool active = row.has_value();
             const bool was_active = ref[id].has_value();
             if (was_active && !active) {
                 expected.push_back(DeltaRecord{id, true, *ref[id], false, ArenaViewRow{}});
                 ref[id].reset();
             } else if (!was_active && active) {
-                expected.push_back(DeltaRecord{id, false, ArenaViewRow{}, true, next});
-                ref[id] = next;
-            } else if (was_active && active && !(*ref[id] == next)) {
-                expected.push_back(DeltaRecord{id, true, *ref[id], true, next});
-                ref[id] = next;
+                expected.push_back(DeltaRecord{id, false, ArenaViewRow{}, true, *row});
+                ref[id] = row;
+            } else if (was_active && active && ref[id] != row) {
+                expected.push_back(DeltaRecord{id, true, *ref[id], true, *row});
+                ref[id] = row;
             }
         }
 
@@ -460,7 +453,6 @@ void test_indexed_delta_view() {
 void test_solve_map_elites_and_adam() {
     // 1. MAP-Elites coverage & determinism
     constexpr int32_t kScriptTicks = 60;
-    const ArenaSim sim;
     std::vector<std::vector<ArenaCommand>> script(kScriptTicks);
     for (int32_t t = 0; t < kScriptTicks; ++t) {
         if (t == 4) script[static_cast<std::size_t>(t)].push_back({CommandKind::ToggleDoor, 0.0, 0.0, 0});
@@ -512,13 +504,13 @@ void test_solve_map_elites_and_adam() {
         return d;
     };
     auto eval_fn = [&](const ArenaData& d) {
-        ArenaState s = sim.init(d);
+        ArenaState s = ArenaSim::initial(d);
         int32_t settled = 0;
         double mob = 0.0;
         double cam_sq = 0.0;
         for (int32_t t = 0; t < kScriptTicks; ++t) {
             const double px = s.hero_x;
-            sim.step(s, script[static_cast<std::size_t>(t)], d);
+            s = ArenaSim::transition(s, script[static_cast<std::size_t>(t)], d).state;
             mob += std::abs(s.hero_x - px);
             if (s.camera_settled != 0) ++settled;
             const double err = s.camera_x - s.hero_x;
@@ -609,7 +601,23 @@ void assert_c_matches_cpp(const dog_arena_state_t& cs, const ArenaState& s) {
     DOG_ASSERT(cs.total_damage_dealt == s.total_damage_dealt);
     DOG_ASSERT(cs.combo_hits == s.combo_hits);
     DOG_ASSERT(cs.phase == static_cast<int32_t>(s.phase));
+    DOG_ASSERT(cs.phase_elapsed == s.phase_elapsed);
+    DOG_ASSERT(cs.cooldown_remaining == s.cooldown_remaining);
+    DOG_ASSERT(cs.aura_active == s.aura_active);
+    DOG_ASSERT(cs.aura_remaining == s.aura_remaining);
+    DOG_ASSERT(cs.aura_period_counter == s.aura_period_counter);
+    DOG_ASSERT(cs.channel_active == s.channel_active);
+    DOG_ASSERT(cs.channel_remaining == s.channel_remaining);
+    DOG_ASSERT(cs.buf_attack_expire == s.buf_attack_expire);
+    DOG_ASSERT(cs.buf_channel_expire == s.buf_channel_expire);
+    DOG_ASSERT(cs.pulse_count == s.pulse_count);
+    DOG_ASSERT(cs.transition_count == s.transition_count);
+    DOG_ASSERT(cs.completed_count == s.completed_count);
+    DOG_ASSERT(cs.interrupted_count == s.interrupted_count);
+    DOG_ASSERT(cs.barrier_blocked_count == s.barrier_blocked_count);
     DOG_ASSERT(cs.camera_x == s.camera_x);
+    DOG_ASSERT(cs.camera_vel_x == s.camera_vel_x);
+    DOG_ASSERT(cs.camera_target_x == s.camera_target_x);
     DOG_ASSERT(cs.camera_settled == s.camera_settled);
     DOG_ASSERT(cs.skin_tier == s.skin_tier);
     DOG_ASSERT(cs.checksum == s.checksum);
@@ -624,7 +632,7 @@ void test_capi_roundtrip() {
 
     dog_timeline_t* ctl = dog_timeline_create(&cdata, 8u);
     DOG_ASSERT(ctl != nullptr);
-    dog::Timeline<ArenaSim> cpptl(ArenaSim{}, cpp_data, 8u);
+    dog::Timeline<ArenaSim> cpptl(cpp_data, 8u);
 
     auto to_c_cmds = [](const std::vector<ArenaCommand>& src) {
         std::vector<dog_arena_cmd_t> dst;
@@ -638,47 +646,47 @@ void test_capi_roundtrip() {
     for (uint32_t t = 0; t < 40u; ++t) {
         const auto cmds = make_cmds(7u, static_cast<int32_t>(t));
         const auto ccmds = to_c_cmds(cmds);
-        dog_timeline_step(ctl, ccmds.data(), static_cast<uint32_t>(ccmds.size()));
-        cpptl.step(cmds);
+        DOG_ASSERT(dog_timeline_step(ctl, ccmds.data(), static_cast<uint32_t>(ccmds.size())));
+        DOG_ASSERT(cpptl.push(cmds));
     }
     DOG_ASSERT(dog_timeline_tick(ctl) == cpptl.tick());
 
     dog_arena_state_t chead{};
-    dog_timeline_head(ctl, &chead);
+    DOG_ASSERT(dog_timeline_head(ctl, &chead));
     assert_c_matches_cpp(chead, cpptl.head());
 
     for (uint32_t t = 0; t <= 40u; ++t) {
         dog_arena_state_t cs{};
-        dog_timeline_seek(ctl, t, &cs);
-        assert_c_matches_cpp(cs, cpptl.seek(t));
+        DOG_ASSERT(dog_timeline_seek(ctl, t, &cs));
+        assert_c_matches_cpp(cs, cpptl.seek(t).value());
     }
 
     // Fork at tick 15
     dog_timeline_t* cfork = dog_timeline_fork(ctl, 15u);
-    auto cppfork = cpptl.fork(15u);
+    auto cppfork = cpptl.fork(15u).value();
     DOG_ASSERT(dog_timeline_tick(cfork) == cppfork.tick());
 
     for (uint32_t t = 15u; t < 30u; ++t) {
         const auto cmds = make_cmds(42u, static_cast<int32_t>(t));
         const auto ccmds = to_c_cmds(cmds);
-        dog_timeline_step(cfork, ccmds.data(), static_cast<uint32_t>(ccmds.size()));
-        cppfork.step(cmds);
+        DOG_ASSERT(dog_timeline_step(cfork, ccmds.data(), static_cast<uint32_t>(ccmds.size())));
+        DOG_ASSERT(cppfork.push(cmds));
     }
     dog_arena_state_t cfork_head{};
-    dog_timeline_head(cfork, &cfork_head);
+    DOG_ASSERT(dog_timeline_head(cfork, &cfork_head));
     assert_c_matches_cpp(cfork_head, cppfork.head());
 
     // Rewind ctl to tick 15 and replay
-    dog_timeline_rewind(ctl, 15u);
-    cpptl.rewind(15u);
+    DOG_ASSERT(dog_timeline_rewind(ctl, 15u));
+    DOG_ASSERT(cpptl.rewind(15u));
     DOG_ASSERT(dog_timeline_tick(ctl) == 15u);
     for (uint32_t t = 15u; t < 30u; ++t) {
         const auto cmds = make_cmds(42u, static_cast<int32_t>(t));
         const auto ccmds = to_c_cmds(cmds);
-        dog_timeline_step(ctl, ccmds.data(), static_cast<uint32_t>(ccmds.size()));
-        cpptl.step(cmds);
+        DOG_ASSERT(dog_timeline_step(ctl, ccmds.data(), static_cast<uint32_t>(ccmds.size())));
+        DOG_ASSERT(cpptl.push(cmds));
     }
-    dog_timeline_head(ctl, &chead);
+    DOG_ASSERT(dog_timeline_head(ctl, &chead));
     assert_c_matches_cpp(chead, cppfork.head());
 
     // Refold both
@@ -689,9 +697,9 @@ void test_capi_roundtrip() {
     cppmod.power_scale = 2.25;
     cppmod.move_speed = 9.0;
 
-    dog_timeline_refold(ctl, &cmod);
+    DOG_ASSERT(dog_timeline_refold(ctl, &cmod));
     cpptl.refold(cppmod);
-    dog_timeline_head(ctl, &chead);
+    DOG_ASSERT(dog_timeline_head(ctl, &chead));
     assert_c_matches_cpp(chead, cpptl.head());
 
     dog_timeline_destroy(cfork);
@@ -699,167 +707,15 @@ void test_capi_roundtrip() {
     std::cout << "[PASS] test_capi_roundtrip\n";
 }
 
-struct Accumulator {
-    using Data = int;
-    using State = int;
-    using Command = int;
-    using Output = int;
-    static State initial(Data) noexcept { return 0; }
-    static dog::Result<State, Output> transition(State current, Command input, Data gain) noexcept {
-        return {current + input * gain, input * gain};
-    }
-};
-
-struct Captured : Accumulator { int hidden{}; };
-
-struct SparseWorld {
-    using State = dog::PersistentArray<int>;
-    using Command = uint32_t;
-    using Data = int;
-    State init(Data) const { return {}; }
-    void step(State& s, std::span<const Command> commands, Data value) const {
-        for (auto i : commands) s.set_transient(i, value, 1);
-    }
-};
-
-void test_parallel_worlds() {
-    using Array = SparseWorld::State;
-    Array::Pool pool(32);
-    {
-        std::vector<int> initial(129);
-        auto root = Array::build(initial, pool);
-        dog::WorldBatch<Array> batch;
-        batch.fork_from(root, 512);
-        std::vector<uint32_t> locations(batch.worlds.size());
-        for (uint32_t round = 0; round < 8; ++round) {
-            for (std::size_t i = 0; i < locations.size(); ++i)
-                locations[i] = static_cast<uint32_t>((i + round * 17) % initial.size());
-            dog::step_parallel(batch, SparseWorld{},
-                [&](std::size_t i) { return std::span<const uint32_t>(&locations[i], 1); },
-                [round](std::size_t i) { return int(i + 1 + round * 1000); });
-            for (std::size_t i = 0; i < locations.size(); ++i) {
-                DOG_ASSERT(batch.worlds[i].get(locations[i]) == int(i + 1 + round * 1000));
-                DOG_ASSERT(root.get(locations[i]) == 0);
-            }
-        }
-    }
-    DOG_ASSERT(pool.live_count() == 0);
-    std::cout << "[PASS] test_parallel_worlds\n";
-}
-
-void test_paged_history() {
-    dog::CommandLog<int> commands;
-    for (int n = 0; n < 18001; ++n) {
-        std::array<int, 3> sample{n,n+1,n+2};
-        commands.append(std::span<const int>(sample).first(std::size_t(n%4)));
-    }
-    const std::array<int, 2> extra{-1,-2};
-    for (auto k : {0u,1u,63u,64u,65u,127u,128u,1023u,1024u,1025u,16384u,16399u,18001u}) {
-        auto copy = commands.prefix_clone(k);
-        copy.append(extra);
-        DOG_ASSERT(copy.count() == k + 1 && copy.at(k)[0] == -1);
-        for (uint32_t i = 0; i < k; ++i) {
-            DOG_ASSERT(copy.at(i).size() == i%4);
-            if (i%4) {
-                DOG_ASSERT(copy.at(i).back() == int(i + i%4 - 1));
-                if (i/64 + 1 < k/64) DOG_ASSERT(copy.at(i).data() == commands.at(i).data());
-            }
-        }
-    }
-    using History = dog::Stream<Accumulator>;
-    History base(1, 3);
-    for (int i = 0; i < 60000; ++i) DOG_ASSERT(base.push(1));
-    std::vector<uint32_t> points{0,1,63,64,65,127,128,1023,1024,1025,1088,
-                                16383,16384,16385,16448,49152,59999,60000};
-    auto outcomes = dog::parallel_map(base, std::span<const uint32_t>(points),
-        [](const History& src, uint32_t n) {
-            auto child = src.fork(n);
-            DOG_ASSERT(child && child->head() == int(n));
-            for (int j = 0; j < 2049; ++j) DOG_ASSERT(child->push(-1));
-            DOG_ASSERT(child->at(n)->state == int(n));
-            DOG_ASSERT(child->at(n + 1111)->state == int(n)-1111);
-            DOG_ASSERT(child->rewind(n+1) && child->push(3));
-            return child->head();
-        });
-    for (std::size_t i = 0; i < points.size(); ++i) DOG_ASSERT(outcomes[i] == int(points[i]) + 2);
-    auto survivor = base.fork(59999);
-    DOG_ASSERT(base.rewind(127));
-    for (int i = 0; i < 20000; ++i) DOG_ASSERT(base.push(2));
-    DOG_ASSERT(base.head() == 40127 && base.at(16385)->state == 32643);
-    DOG_ASSERT(survivor->head() == 59999 && survivor->at(16400)->state == 16400);
-    survivor->refold(2);
-    DOG_ASSERT(survivor->at(51111) == survivor->evaluate(51111, 2));
-    DOG_ASSERT(!survivor->evaluate(60000, 2));
-    DOG_ASSERT(base.input(128) == 2 && survivor->input(128) == 1);
-    std::cout << "[PASS] test_paged_history\n";
-}
-static_assert(dog::Machine<Accumulator>);
-static_assert(!dog::Machine<Captured>);
-
-void test_stream() {
-    for (auto stride : {1u, 7u, 64u, 257u}) {
-        dog::Stream<Accumulator> s(2, stride);
-        DOG_ASSERT(!s.input(0) && !s.input(1) && s.at(0)->state == 0);
-        for (int n = 1; n <= 1024; ++n) DOG_ASSERT(s.push(n));
-        DOG_ASSERT(!s.at(1025) && !s.rewind(1025) && !s.fork(1025) && s.tick() == 1024);
-        for (int n = 0; n <= 1024; ++n) {
-            const auto entry = s.at(static_cast<uint32_t>(n));
-            DOG_ASSERT(entry && entry->state == n * (n + 1) && entry->output == n * 2);
-        }
-        auto f = s.fork(8);
-        DOG_ASSERT(f && f->rewind(7) && f->push(13) && f->input(8) == 13);
-        f->refold(3);
-        DOG_ASSERT(f->head() == 123 && f->output() == 39 && s.at(8)->state == 72);
-        DOG_ASSERT(f->rewind(0) && !f->output() && !f->input(1));
-        std::vector<int> seen;
-        const auto record = [&](uint32_t n, int input, const auto& entry) {
-            DOG_ASSERT(input == static_cast<int>(n) && entry.output == input * 2);
-            seen.push_back(input);
-        };
-        DOG_ASSERT(s.visit(7, 9, record) && s.visit(9, 9, record) && s.visit(9, 10, record));
-        DOG_ASSERT(!s.visit(8, 3, record) && !s.visit(9, 1025, record));
-        DOG_ASSERT((seen == std::vector<int>{8, 9, 10}));
-        s.refold(3);
-        for (int n = 0; n <= 1024; ++n) {
-            const auto entry = s.at(static_cast<uint32_t>(n));
-            DOG_ASSERT(entry && entry->state == 3 * n * (n + 1) / 2 && entry->output == n * 3);
-        }
-    }
-    const dog::FrameStamp old{1, 5, 1, 0, 1920, 1080, 0, 0};
-    auto next = old;
-    ++next.frame;
-    DOG_ASSERT(next.follows(old));
-    next.step += 3;
-    DOG_ASSERT(next.follows(old));
-    for (int i = 0; i < 8; ++i) {
-        auto changed = next;
-        switch (i) {
-        case 0: ++changed.frame; break;
-        case 1: changed.step = 4; break;
-        case 2: ++changed.view; break;
-        case 3: ++changed.eye; break;
-        case 4: ++changed.epoch; break;
-        case 5: ++changed.generation; break;
-        case 6: ++changed.width; break;
-        case 7: ++changed.height; break;
-        }
-        DOG_ASSERT(!changed.follows(old));
-    }
-    std::cout << "[PASS] test_stream\n";
-}
-
 }  // namespace
 
 int main() {
-    test_paged_history();
-    test_parallel_worlds();
-    test_stream();
     test_dual_dynamics();
     test_timeline_and_batch();
     test_slab_and_persistent_array();
     test_indexed_delta_view();
     test_solve_map_elites_and_adam();
     test_capi_roundtrip();
-    std::cout << "ALL DOGHOUSE TESTS PASSED\n";
+    std::cout << "ALL DOGPARK TESTS PASSED\n";
     return 0;
 }

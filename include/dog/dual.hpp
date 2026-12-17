@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 
 namespace dog {
 
@@ -257,10 +258,24 @@ inline Dual<K> cos(const Dual<K>& u) {
     return r;
 }
 
+namespace detail {
+
+template<int K>
+inline Dual<K> at_tie(const Dual<K>& a, const Dual<K>& b) {
+    Dual<K> r = a;
+    for (std::size_t i = 0; i < r.grad.size(); ++i) {
+        if (a.grad[i] != b.grad[i]) r.grad[i] = std::numeric_limits<double>::quiet_NaN();
+    }
+    return r;
+}
+
+}
+
 inline double abs(double x) { return std::abs(x); }
 
 template <int K>
 inline Dual<K> abs(const Dual<K>& u) {
+    if (u.val == 0.0) return detail::at_tie(u, -u);
     return u.val < 0.0 ? -u : u;
 }
 
@@ -268,34 +283,36 @@ inline double max(double a, double b) { return std::max(a, b); }
 
 template <int K>
 inline Dual<K> max(const Dual<K>& a, const Dual<K>& b) {
-    return (a.val >= b.val) ? a : b;
+    if (a.val == b.val) return detail::at_tie(a, b);
+    return a.val > b.val ? a : b;
 }
 
 template <int K>
 inline Dual<K> max(const Dual<K>& a, double b) {
-    return (a.val >= b) ? a : Dual<K>(b);
+    return dog::max(a, Dual<K>(b));
 }
 
 template <int K>
 inline Dual<K> max(double a, const Dual<K>& b) {
-    return (a >= b.val) ? Dual<K>(a) : b;
+    return dog::max(Dual<K>(a), b);
 }
 
 inline double min(double a, double b) { return std::min(a, b); }
 
 template <int K>
 inline Dual<K> min(const Dual<K>& a, const Dual<K>& b) {
-    return (a.val <= b.val) ? a : b;
+    if (a.val == b.val) return detail::at_tie(a, b);
+    return a.val < b.val ? a : b;
 }
 
 template <int K>
 inline Dual<K> min(const Dual<K>& a, double b) {
-    return (a.val <= b) ? a : Dual<K>(b);
+    return dog::min(a, Dual<K>(b));
 }
 
 template <int K>
 inline Dual<K> min(double a, const Dual<K>& b) {
-    return (a <= b.val) ? Dual<K>(a) : b;
+    return dog::min(Dual<K>(a), b);
 }
 
 inline double clamp(double x, double lo, double hi) {
@@ -304,16 +321,13 @@ inline double clamp(double x, double lo, double hi) {
 
 template <int K>
 inline Dual<K> clamp(const Dual<K>& x, const Dual<K>& lo, const Dual<K>& hi) {
-    if (x.val < lo.val) return lo;
-    if (x.val > hi.val) return hi;
-    return x;
+    if (lo.val == hi.val) return detail::at_tie(lo, hi);
+    return dog::min(dog::max(x, lo), hi);
 }
 
 template <int K>
 inline Dual<K> clamp(const Dual<K>& x, double lo, double hi) {
-    if (x.val < lo) return Dual<K>(lo);
-    if (x.val > hi) return Dual<K>(hi);
-    return x;
+    return dog::clamp(x, Dual<K>(lo), Dual<K>(hi));
 }
 
 inline bool isfinite(double x) {

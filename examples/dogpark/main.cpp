@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <functional>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -119,14 +120,13 @@ void run_soa_batch_showcase() {
     constexpr int32_t kPrefixTicks = 100;
     constexpr int32_t kBranchTicks = 500;
 
-    const ArenaSim sim;
     const ArenaData base_data{};
-    ArenaState seed = sim.init(base_data);
+    ArenaState seed = ArenaSim::initial(base_data);
     std::array<ArenaCommand, 4> cmd_buf{};
 
     for (int32_t t = 0; t < kPrefixTicks; ++t) {
         const int32_t n = fill_commands(0u, t, cmd_buf.data());
-        sim.step(seed, std::span<const ArenaCommand>(cmd_buf.data(), static_cast<std::size_t>(n)), base_data);
+        seed = ArenaSim::transition(seed, std::span<const ArenaCommand>(cmd_buf.data(), static_cast<std::size_t>(n)), base_data).state;
     }
 
     std::vector<ArenaData> branch_data(kBranches);
@@ -179,7 +179,6 @@ void run_persistent_branch_showcase() {
     constexpr int32_t kTicks = 200;
     constexpr uint32_t kActivePerTick = 13;
 
-    const ArenaSim sim;
     const ArenaData data{};
     dog::PersistentArray<ArenaState>::Pool pool(1024);
 
@@ -189,7 +188,7 @@ void run_persistent_branch_showcase() {
     {
         std::vector<ArenaState> init_states(kEntities);
         for (uint32_t i = 0; i < kEntities; ++i) {
-            ArenaState s = sim.init(data);
+            ArenaState s = ArenaSim::initial(data);
             s.hero_x = 1.0 + static_cast<double>(i % 16u) * 0.45;
             s.hero_z = -2.0 + static_cast<double>((i / 16u) % 9u) * 0.5;
             s.camera_x = s.hero_x;
@@ -216,13 +215,13 @@ void run_persistent_branch_showcase() {
                     const uint32_t id = (base + k) % kEntities;
                     ArenaState s = branches[b].get(id);
                     const int32_t n = fill_commands(static_cast<uint32_t>(b) * 1009u + id, t, cmd_buf.data());
-                    sim.step(s, std::span<const ArenaCommand>(cmd_buf.data(), static_cast<std::size_t>(n)), data);
+                    s = ArenaSim::transition(s, std::span<const ArenaCommand>(cmd_buf.data(), static_cast<std::size_t>(n)), data).state;
                     branches[b].set_transient(id, s, edit_id);
                 }
             }
         }
 
-        branches[0].diff_against(root, [&](uint32_t, const ArenaState&, const ArenaState&) {
+        branches[0].diff_against(root, std::equal_to<>{}, [&](uint32_t, const ArenaState&, const ArenaState&) {
             ++diff_count;
         });
         for (std::size_t b = 0; b < kBranches; ++b) {
@@ -241,11 +240,10 @@ void run_dbsp_view_showcase() {
     constexpr int32_t kTicks = 1000;
     constexpr uint32_t kMutPerTick = 50;
 
-    const ArenaSim sim;
     const ArenaData data{};
     std::vector<ArenaState> entities(kEntities);
     for (uint32_t i = 0; i < kEntities; ++i) {
-        ArenaState s = sim.init(data);
+        ArenaState s = ArenaSim::initial(data);
         s.hero_x = 1.0 + static_cast<double>(i % 20u) * 0.4;
         s.hero_z = -2.5 + static_cast<double>((i / 20u) % 10u) * 0.55;
         s.skin_tier = static_cast<int32_t>(i % 3u);
@@ -255,10 +253,11 @@ void run_dbsp_view_showcase() {
 
     dog::IndexedDeltaView<ArenaViewRow> view(kEntities);
     for (uint32_t i = 0; i < kEntities; ++i) {
-        view.mark_dirty(i);
+        (void)view.mark_dirty(i);
     }
     std::size_t init_deltas = view.commit(
-        [&](uint32_t id, ArenaViewRow& out) { return project_arena_row(entities[id], out); },
+        [&](uint32_t id) { return project_arena_row(entities[id]); },
+        std::equal_to<>{},
         [](uint32_t, const ArenaViewRow*, const ArenaViewRow*) {}
     );
 
@@ -271,11 +270,12 @@ void run_dbsp_view_showcase() {
         for (uint32_t k = 0; k < kMutPerTick; ++k) {
             const uint32_t id = (static_cast<uint32_t>(t) * 53u + k * 19u) % kEntities;
             const int32_t n = fill_commands(id, t, cmd_buf.data());
-            sim.step(entities[id], std::span<const ArenaCommand>(cmd_buf.data(), static_cast<std::size_t>(n)), data);
-            view.mark_dirty(id);
+            entities[id] = ArenaSim::transition(entities[id], std::span<const ArenaCommand>(cmd_buf.data(), static_cast<std::size_t>(n)), data).state;
+            (void)view.mark_dirty(id);
         }
         total_deltas += view.commit(
-            [&](uint32_t id, ArenaViewRow& out) { return project_arena_row(entities[id], out); },
+            [&](uint32_t id) { return project_arena_row(entities[id]); },
+            std::equal_to<>{},
             [&](uint32_t id, const ArenaViewRow* old_ptr, const ArenaViewRow* new_ptr) {
                 delta_checksum = hash_mix(delta_checksum, id);
                 delta_checksum = hash_mix(delta_checksum, old_ptr ? 1ULL : 0ULL);
@@ -296,7 +296,6 @@ void run_dbsp_view_showcase() {
 
 void run_map_elites_and_refold_showcase() {
     constexpr int32_t kScriptTicks = 80;
-    const ArenaSim sim;
     const auto script = make_combat_script(kScriptTicks);
 
     dog::MapElitesConfig cfg{};
@@ -339,14 +338,14 @@ void run_map_elites_and_refold_showcase() {
     };
 
     auto eval_fn = [&](const ArenaData& d) -> dog::EvalResult {
-        ArenaState s = sim.init(d);
+        ArenaState s = ArenaSim::initial(d);
         int32_t settled = 0;
         double mobility = 0.0;
         double cam_sq = 0.0;
         for (int32_t t = 0; t < kScriptTicks; ++t) {
             const double px = s.hero_x;
             const double pz = s.hero_z;
-            sim.step(s, script[static_cast<std::size_t>(t)], d);
+            s = ArenaSim::transition(s, script[static_cast<std::size_t>(t)], d).state;
             const double dx = s.hero_x - px;
             const double dz = s.hero_z - pz;
             mobility += std::sqrt(dx * dx + dz * dz);
@@ -372,27 +371,27 @@ void run_map_elites_and_refold_showcase() {
     const double me_wall_ms = std::chrono::duration<double, std::milli>(me_t1 - me_t0).count();
 
     // Pick a high-damage, crisp-camera elite and refold a live Timeline
-    ArenaData elite_data{};
-    double best_fit = -1e18;
+    const dog::ArchiveCell<ArenaData>* elite = nullptr;
     for (uint32_t by = 12; by < me.bins_y; ++by) {
         for (uint32_t bx = 16; bx < me.bins_x; ++bx) {
             const auto& cell = me.grid[static_cast<std::size_t>(by) * me.bins_x + bx];
-            if (cell.occupied && cell.eval.fitness > best_fit) {
-                best_fit = cell.eval.fitness;
-                elite_data = cell.genotype;
-            }
+            if (cell && (!elite || cell->eval.fitness > elite->eval.fitness)) elite = &*cell;
         }
     }
 
-    dog::Timeline<ArenaSim> tl(sim, ArenaData{}, 16u);
+    if (!elite) {
+        std::cout << "[4] No elite in the requested region\n";
+        return;
+    }
+    dog::Timeline<ArenaSim> tl(ArenaData{}, 16u);
     for (int32_t t = 0; t < kScriptTicks; ++t) {
-        tl.step(script[static_cast<std::size_t>(t)]);
+        (void)tl.push(script[static_cast<std::size_t>(t)]);
     }
     const double base_dmg = tl.head().total_damage_dealt;
-    auto forked = tl.fork(40u);
-    forked.refold(elite_data);
+    auto forked = tl.fork(40u).value();
+    forked.refold(elite->genotype);
     for (int32_t t = 40; t < kScriptTicks; ++t) {
-        forked.step(script[static_cast<std::size_t>(t)]);
+        (void)forked.push(script[static_cast<std::size_t>(t)]);
     }
     const double cov_pct = 100.0 * static_cast<double>(me.filled) / static_cast<double>(me.bins_x * me.bins_y);
     std::cout << "[4] MAP-Elites + Timeline::refold: cells=" << me.filled << "/" << (me.bins_x * me.bins_y)
@@ -404,15 +403,14 @@ void run_map_elites_and_refold_showcase() {
 
 void run_adam_camera_showcase() {
     constexpr int32_t kHorizon = 20;
-    const ArenaSim sim;
     ArenaData hero_data{};
     hero_data.move_speed = 10.0;
-    ArenaState s = sim.init(hero_data);
+    ArenaState s = ArenaSim::initial(hero_data);
     std::vector<double> hero_x(kHorizon);
     for (int32_t t = 0; t < kHorizon; ++t) {
         std::array<ArenaCommand, 1> cmd{{{CommandKind::Move, 1.0, 0.0, 0}}};
         const std::span<const ArenaCommand> sp = (t == 0) ? std::span<const ArenaCommand>(cmd) : std::span<const ArenaCommand>{};
-        sim.step(s, sp, hero_data);
+        s = ArenaSim::transition(s, sp, hero_data).state;
         hero_x[static_cast<std::size_t>(t)] = s.hero_x;
     }
 
@@ -637,8 +635,7 @@ int dump_frames_mode(const std::filesystem::path& out_dir) {
     ArenaData data{};
     data.camera_frequency = 1.35;
     data.camera_damping = 0.45;
-    const ArenaSim sim;
-    dog::Timeline<ArenaSim> tl(sim, data, 16u);
+    dog::Timeline<ArenaSim> tl(data, 16u);
     const auto script = make_combat_script(kFrames);
 
     std::vector<uint8_t> rgba(static_cast<std::size_t>(kWidth) * static_cast<std::size_t>(kHeight) * 4u);
@@ -650,7 +647,7 @@ int dump_frames_mode(const std::filesystem::path& out_dir) {
             std::cerr << "Failed to write frame: " << (out_dir / fname).string() << "\n";
             return 2;
         }
-        tl.step(script[static_cast<std::size_t>(f)]);
+        (void)tl.push(script[static_cast<std::size_t>(f)]);
     }
     std::cout << "Dumped " << kFrames << " frames (" << kWidth << "x" << kHeight << ") to " << out_dir.string() << "\n";
     return 0;

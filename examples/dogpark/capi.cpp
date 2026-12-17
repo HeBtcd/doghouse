@@ -127,64 +127,68 @@ DOG_API dog_arena_data_t dog_default_data(void) {
     return to_c_data(dogpark::ArenaData{});
 }
 
-DOG_API dog_timeline_t* dog_timeline_create(const dog_arena_data_t* data, uint32_t stride) {
-    const dogpark::ArenaData cpp_data = data ? to_cpp_data(*data) : dogpark::ArenaData{};
-    return new dog_timeline_t{dog::Timeline<dogpark::ArenaSim>(dogpark::ArenaSim{}, cpp_data, stride)};
+DOG_API dog_timeline_t* dog_timeline_create(const dog_arena_data_t* data, uint32_t stride) try {
+    if (!data) return nullptr;
+    return new dog_timeline_t{dog::Timeline<dogpark::ArenaSim>(to_cpp_data(*data), stride)};
+} catch (...) {
+    return nullptr;
 }
 
 DOG_API void dog_timeline_destroy(dog_timeline_t* tl) {
     delete tl;
 }
 
-DOG_API void dog_timeline_step(dog_timeline_t* tl, const dog_arena_cmd_t* cmds, uint32_t count) {
-    if (!tl) return;
-    if (!cmds || count == 0u) {
-        tl->impl.step(std::span<const dogpark::ArenaCommand>{});
-        return;
-    }
-    if (count <= 16u) {
-        dogpark::ArenaCommand buf[16]{};
-        for (uint32_t i = 0; i < count; ++i) {
-            buf[i] = to_cpp_cmd(cmds[i]);
-        }
-        tl->impl.step(std::span<const dogpark::ArenaCommand>(buf, count));
-        return;
-    }
-    std::vector<dogpark::ArenaCommand> buf(count);
-    for (uint32_t i = 0; i < count; ++i) {
-        buf[i] = to_cpp_cmd(cmds[i]);
-    }
-    tl->impl.step(std::span<const dogpark::ArenaCommand>(buf.data(), buf.size()));
+DOG_API int dog_timeline_step(dog_timeline_t* tl, const dog_arena_cmd_t* cmds, uint32_t count) try {
+    if (!tl || (!cmds && count)) return 0;
+    dogpark::ArenaCommand local[16];
+    std::vector<dogpark::ArenaCommand> large;
+    if (count > 16) large.resize(count);
+    auto* buf = count > 16 ? large.data() : local;
+    for (uint32_t i = 0; i < count; ++i) buf[i] = to_cpp_cmd(cmds[i]);
+    return tl->impl.push({buf, count});
+} catch (...) {
+    return 0;
 }
 
-DOG_API void dog_timeline_seek(const dog_timeline_t* tl, uint32_t tick, dog_arena_state_t* out_state) {
-    if (!tl || !out_state) return;
-    *out_state = to_c_state(tl->impl.seek(tick));
+DOG_API int dog_timeline_seek(const dog_timeline_t* tl, uint32_t tick, dog_arena_state_t* out_state) {
+    if (!tl || !out_state) return 0;
+    const auto state = tl->impl.seek(tick);
+    if (!state) return 0;
+    *out_state = to_c_state(*state);
+    return 1;
 }
 
-DOG_API void dog_timeline_rewind(dog_timeline_t* tl, uint32_t tick) {
-    if (!tl) return;
-    tl->impl.rewind(tick);
+DOG_API int dog_timeline_rewind(dog_timeline_t* tl, uint32_t tick) try {
+    return tl && tl->impl.rewind(tick);
+} catch (...) {
+    return 0;
 }
 
-DOG_API dog_timeline_t* dog_timeline_fork(const dog_timeline_t* tl, uint32_t at_tick) {
+DOG_API dog_timeline_t* dog_timeline_fork(const dog_timeline_t* tl, uint32_t at_tick) try {
     if (!tl) return nullptr;
-    return new dog_timeline_t{tl->impl.fork(at_tick)};
+    auto branch = tl->impl.fork(at_tick);
+    return branch ? new dog_timeline_t{std::move(*branch)} : nullptr;
+} catch (...) {
+    return nullptr;
 }
 
-DOG_API void dog_timeline_refold(dog_timeline_t* tl, const dog_arena_data_t* new_data) {
-    if (!tl || !new_data) return;
+DOG_API int dog_timeline_refold(dog_timeline_t* tl, const dog_arena_data_t* new_data) try {
+    if (!tl || !new_data) return 0;
     tl->impl.refold(to_cpp_data(*new_data));
+    return 1;
+} catch (...) {
+    return 0;
 }
 
-DOG_API void dog_timeline_head(const dog_timeline_t* tl, dog_arena_state_t* out_state) {
-    if (!tl || !out_state) return;
+DOG_API int dog_timeline_head(const dog_timeline_t* tl, dog_arena_state_t* out_state) {
+    if (!tl || !out_state) return 0;
     *out_state = to_c_state(tl->impl.head());
+    return 1;
 }
 
-DOG_API uint32_t dog_timeline_tick(const dog_timeline_t* tl) {
-    if (!tl) return 0u;
+DOG_API int64_t dog_timeline_tick(const dog_timeline_t* tl) {
+    if (!tl) return -1;
     return tl->impl.tick();
 }
 
-} // extern "C"
+}

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <mutex>
 #include <array>
 #include <bit>
 #include <cassert>
@@ -10,97 +9,75 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <memory_resource>
 #include <span>
 #include <utility>
 #include <vector>
 
 namespace dog {
 
-template <typename Sim>
-concept LinearSim = requires(
-    const Sim& sim,
-    typename Sim::State& state,
-    std::span<const typename Sim::Command> cmds,
-    const typename Sim::Data& data
-) {
-    typename Sim::State;
-    typename Sim::Command;
-    typename Sim::Data;
-    { sim.init(data) } -> std::convertible_to<typename Sim::State>;
-    sim.step(state, cmds, data);
+template<class State, class Output = void>
+struct Result {
+    State state;
+    Output output;
+    bool operator==(const Result&) const = default;
 };
 
-template <typename T>
+template<class State>
+struct Result<State, void> {
+    State state;
+    bool operator==(const Result&) const = default;
+};
+
+template<class M>
+concept Machine = requires(const typename M::State& state, const typename M::Command& input,
+                           const typename M::Data& data) {
+    { M::initial(data) } -> std::same_as<typename M::State>;
+    { M::transition(state, input, data) } ->
+        std::same_as<Result<typename M::State, typename M::Output>>;
+};
+
+template<class T>
 class SlabPool {
+    struct Storage final : std::pmr::memory_resource {
+        std::atomic<std::size_t> bytes{0};
+
+        void* do_allocate(std::size_t n, std::size_t alignment) override {
+            auto* p = std::pmr::new_delete_resource()->allocate(n, alignment);
+            bytes.fetch_add(n, std::memory_order_relaxed);
+            return p;
+        }
+        void do_deallocate(void* p, std::size_t n, std::size_t alignment) override {
+            std::pmr::new_delete_resource()->deallocate(p, n, alignment);
+            bytes.fetch_sub(n, std::memory_order_relaxed);
+        }
+        bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override {
+            return this == &other;
+        }
+    };
+
+    Storage storage_;
+    std::pmr::synchronized_pool_resource pool_;
+    std::atomic<std::size_t> live_{0};
+
 public:
     explicit SlabPool(std::size_t chunk_capacity = 256)
-        : chunk_capacity_(chunk_capacity > 0 ? chunk_capacity : 256) {}
+        : pool_({chunk_capacity, sizeof(T)}, &storage_) {}
 
-    SlabPool(const SlabPool&) = delete;
-    SlabPool& operator=(const SlabPool&) = delete;
-    SlabPool(SlabPool&&) = delete;
-    SlabPool& operator=(SlabPool&&) = delete;
-
-    ~SlabPool() {
-        chunks_.clear();
-        free_head_ = nullptr;
-        live_count_ = 0;
-    }
-
-    template <typename... Args>
+    template<class... Args>
     T* create(Args&&... args) {
-        Slot* s;
-        {
-            std::lock_guard guard(mutex_);
-            if (!free_head_) allocate_chunk();
-            s = free_head_;
-            free_head_ = s->next;
-            ++live_count_;
-        }
-        return std::construct_at(reinterpret_cast<T*>(s->storage), std::forward<Args>(args)...);
+        auto* p = std::pmr::polymorphic_allocator<>(&pool_).new_object<T>(std::forward<Args>(args)...);
+        live_.fetch_add(1, std::memory_order_relaxed);
+        return p;
     }
 
     void destroy(T* ptr) noexcept {
-        if (!ptr) return;
-        std::destroy_at(ptr);
-        std::lock_guard guard(mutex_);
-        Slot* s = reinterpret_cast<Slot*>(ptr);
-        s->next = free_head_;
-        free_head_ = s;
-        --live_count_;
+        std::pmr::polymorphic_allocator<>(&pool_).delete_object(ptr);
+        live_.fetch_sub(1, std::memory_order_relaxed);
     }
 
-    std::size_t live_count() const noexcept {
-        std::lock_guard guard(mutex_);
-        return live_count_;
-    }
-
-    std::size_t allocated_bytes() const noexcept {
-        std::lock_guard guard(mutex_);
-        return chunks_.size() * chunk_capacity_ * sizeof(Slot);
-    }
-
-private:
-    union Slot {
-        Slot* next;
-        alignas(T) std::byte storage[sizeof(T)];
-    };
-
-    void allocate_chunk() {
-        auto chunk = std::make_unique<Slot[]>(chunk_capacity_);
-        Slot* raw = chunk.get();
-        for (std::size_t i = chunk_capacity_; i > 0; --i) {
-            raw[i - 1].next = free_head_;
-            free_head_ = &raw[i - 1];
-        }
-        chunks_.push_back(std::move(chunk));
-    }
-
-    mutable std::mutex mutex_;
-    std::size_t chunk_capacity_;
-    std::vector<std::unique_ptr<Slot[]>> chunks_;
-    Slot* free_head_ = nullptr;
-    std::size_t live_count_ = 0;
+    std::size_t live_count() const noexcept { return live_.load(std::memory_order_relaxed); }
+    std::size_t allocated_bytes() const noexcept { return storage_.bytes.load(std::memory_order_relaxed); }
 };
 
 template <typename Value>
@@ -232,11 +209,11 @@ public:
 
     uint32_t size() const noexcept { return size_; }
 
-    template <typename Fn>
-    void diff_against(const PersistentArray& other, Fn&& on_diff) const {
+    template <typename Equal, typename Fn>
+    void diff_against(const PersistentArray& other, Equal&& equal, Fn&& on_diff) const {
         assert(size_ == other.size_);
         if (size_ == 0 || root_ == other.root_) return;
-        diff_nodes(root_, other.root_, 0u, height_, on_diff);
+        diff_nodes(root_, other.root_, 0u, height_, equal, on_diff);
     }
 
 private:
@@ -344,19 +321,18 @@ private:
         return copy;
     }
 
-    template <typename Fn>
+    template <typename Equal, typename Fn>
     static void diff_nodes(
         const Node* a,
         const Node* b,
         uint32_t base_idx,
         uint32_t lvl,
+        Equal& equal,
         Fn& on_diff
     ) {
         if (a == b) return;
         if (lvl == 0u) {
-            if constexpr (std::equality_comparable<Value>) {
-                if (a->payload.value == b->payload.value) return;
-            }
+            if (equal(a->payload.value, b->payload.value)) return;
             on_diff(base_idx, a->payload.value, b->payload.value);
             return;
         }
@@ -369,6 +345,7 @@ private:
                 b->payload.children[slot],
                 base_idx + (slot << shift),
                 lvl - 1u,
+                equal,
                 on_diff
             );
             bm &= (bm - 1u);
@@ -389,11 +366,11 @@ struct WorldBatch {
         worlds.assign(count, seed);
     }
 
-    template <LinearSim Sim, typename CmdsFn, typename DataFn>
+    template <Machine Sim, typename CmdsFn, typename DataFn>
         requires std::same_as<State, typename Sim::State>
-    void step_all(const Sim& sim, CmdsFn&& cmds_fn, DataFn&& data_fn) {
+    void step_all(CmdsFn&& cmds_fn, DataFn&& data_fn) {
         for (std::size_t w = 0; w < worlds.size(); ++w) {
-            sim.step(worlds[w], cmds_fn(w), data_fn(w));
+            worlds[w] = Sim::transition(std::move(worlds[w]), cmds_fn(w), data_fn(w)).state;
         }
     }
 };
