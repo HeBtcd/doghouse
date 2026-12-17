@@ -11,6 +11,8 @@
 #include "arena.hpp"
 #include "dog/capi.h"
 #include "dog/dual.hpp"
+#include "dog/frame.hpp"
+#include "dog/stream.hpp"
 #include "dog/solve.hpp"
 #include "dog/timeline.hpp"
 #include "dog/view.hpp"
@@ -696,9 +698,77 @@ void test_capi_roundtrip() {
     std::cout << "[PASS] test_capi_roundtrip\n";
 }
 
+struct Accumulator {
+    using Data = int;
+    using State = int;
+    using Command = int;
+    using Output = int;
+    static State initial(Data) noexcept { return 0; }
+    static dog::Result<State, Output> transition(State current, Command input, Data gain) noexcept {
+        return {current + input * gain, input * gain};
+    }
+};
+
+struct Captured : Accumulator { int hidden{}; };
+static_assert(dog::Machine<Accumulator>);
+static_assert(!dog::Machine<Captured>);
+
+void test_stream() {
+    for (auto stride : {1u, 7u, 64u, 257u}) {
+        dog::Stream<Accumulator> s(2, stride);
+        DOG_ASSERT(!s.input(0) && !s.input(1) && s.at(0)->state == 0);
+        for (int n = 1; n <= 1024; ++n) DOG_ASSERT(s.push(n));
+        DOG_ASSERT(!s.at(1025) && !s.rewind(1025) && !s.fork(1025) && s.tick() == 1024);
+        for (int n = 0; n <= 1024; ++n) {
+            const auto entry = s.at(static_cast<uint32_t>(n));
+            DOG_ASSERT(entry && entry->state == n * (n + 1) && entry->output == n * 2);
+        }
+        auto f = s.fork(8);
+        DOG_ASSERT(f && f->rewind(7) && f->push(13) && f->input(8) == 13);
+        f->refold(3);
+        DOG_ASSERT(f->head() == 123 && f->output() == 39 && s.at(8)->state == 72);
+        DOG_ASSERT(f->rewind(0) && !f->output() && !f->input(1));
+        std::vector<int> seen;
+        const auto record = [&](uint32_t n, int input, const auto& entry) {
+            DOG_ASSERT(input == static_cast<int>(n) && entry.output == input * 2);
+            seen.push_back(input);
+        };
+        DOG_ASSERT(s.visit(7, 9, record) && s.visit(9, 9, record) && s.visit(9, 10, record));
+        DOG_ASSERT(!s.visit(8, 3, record) && !s.visit(9, 1025, record));
+        DOG_ASSERT((seen == std::vector<int>{8, 9, 10}));
+        s.refold(3);
+        for (int n = 0; n <= 1024; ++n) {
+            const auto entry = s.at(static_cast<uint32_t>(n));
+            DOG_ASSERT(entry && entry->state == 3 * n * (n + 1) / 2 && entry->output == n * 3);
+        }
+    }
+    const dog::FrameStamp old{1, 5, 1, 0, 1920, 1080, 0, 0};
+    auto next = old;
+    ++next.frame;
+    DOG_ASSERT(next.follows(old));
+    next.step += 3;
+    DOG_ASSERT(next.follows(old));
+    for (int i = 0; i < 8; ++i) {
+        auto changed = next;
+        switch (i) {
+        case 0: ++changed.frame; break;
+        case 1: changed.step = 4; break;
+        case 2: ++changed.view; break;
+        case 3: ++changed.eye; break;
+        case 4: ++changed.epoch; break;
+        case 5: ++changed.generation; break;
+        case 6: ++changed.width; break;
+        case 7: ++changed.height; break;
+        }
+        DOG_ASSERT(!changed.follows(old));
+    }
+    std::cout << "[PASS] test_stream\n";
+}
+
 }  // namespace
 
 int main() {
+    test_stream();
     test_dual_dynamics();
     test_timeline_and_batch();
     test_slab_and_persistent_array();

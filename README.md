@@ -6,12 +6,22 @@ Zero-dependency C++20 computable world core (`namespace dog`) for deterministic 
 
 | Header | Primitive | Role |
 |---|---|---|
+| [`stream.hpp`](include/dog/stream.hpp) | `dog::Machine`, `dog::Result`, `dog::Stream` | State and output are independent. One input per step, strict bounds, checkpointed branches and ordered output ranges. |
+| [`frame.hpp`](include/dog/frame.hpp) | `dog::FrameStamp` | Decide whether a view can reuse history across render frames with independent simulation steps. |
 | [`dual.hpp`](include/dog/dual.hpp) | `dog::Dual<K>` | Forward-mode dual numbers (`val`, `grad[K]`) and differentiable math (`sqrt`, `exp`, `expm1`, `sin`, `cos`, `abs`, `max`, `min`, `clamp`, `isfinite`, `primal`) |
 | [`world.hpp`](include/dog/world.hpp) | `dog::LinearSim`, `dog::SlabPool<T>`, `dog::PersistentArray<V>`, `dog::WorldBatch<S>` | Concept-checked deterministic sim interface, chunked free-list slab allocator, 32-way bitmapped persistent radix trie with `edit_id` transient batching and O(1) subtree-skipping `diff_against`, and contiguous parallel rollout batch |
 | [`timeline.hpp`](include/dog/timeline.hpp) | `dog::CommandLog<C>`, `dog::Timeline<Sim>` | Flat command log with periodic checkpointing for `step`, `seek`, `rewind`, `fork`, and `refold` |
 | [`view.hpp`](include/dog/view.hpp) | `dog::IndexedDeltaView<P>` | Zero-allocation generation-stamped DBSP indexed Z-set delta projector (`mark_dirty`, `commit`) |
 | [`solve.hpp`](include/dog/solve.hpp) | `dog::run_map_elites`, `dog::adam_solve<K>` | Deterministic 2D MAP-Elites behavioral archive illumination and cosine-annealed Adam optimizer over `Dual<K>` |
 | [`capi.h`](include/dog/capi.h) | `dog_timeline_t` C99 ABI | Shared-library boundary (`dog_capi`) exposing timeline create/step/seek/rewind/fork/refold/head/tick |
+
+## State and output
+
+An empty machine type defines `State`, `Command`, `Data`, `Output`, static `initial(data)` and static `transition(state, command, data)`. Both functions are noexcept. Transition returns `dog::Result<State, Output>`. Each transition reads only its inputs. Keep all mutable facts that affect the future in State. The type check rejects machine instance fields. Callers remain responsible for termination, deterministic arithmetic, external observations and the absence of mutable global or aliased state.
+
+`dog::Stream<M> stream(data)` starts at step zero with a value-initialized output. `push(cmd)` records one command. `head()` and `output()` read its results. `at(n)`, `input(n)` and `fork(n)` return empty optionals for invalid requests. Inputs start at step one. `rewind(n)` truncates, while `refold(data)` recomputes from the original commands. Invalid rewind, visit, and exhausted step counters return false without advancing.
+
+`visit(after, through, visitor)` reads steps in (after, through] as (step, command, entry). Keep one cursor per consumer. Repeated frames may consume an empty interval. Restore the cursor with the matching branch, or start a new epoch and discard incompatible presentation history. `FrameStamp::follows` permits repeated and skipped simulation steps within adjacent frames of the same view, eye, epoch, resolution and resource generation. Record cuts and incompatible forks as new epochs. The renderer owns the history buffers.
 
 ## Example & Tests
 
