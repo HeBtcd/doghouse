@@ -8,7 +8,7 @@
 
 [English](README.md) / [简体中文](README.zh-CN.md)
 
-Header-only C++20 deterministic simulation library: paged CoW timelines, `PersistentMap` subtree diffs, `Dual<K>` forward-mode autodiff, Adam, and MAP-Elites.
+Header-only C++20 deterministic simulation library: paged CoW timelines, `PersistentMap` subtree diffs, `Dual<K>` forward-mode autodiff, Adam, and MAP-Elites. Inspired by Kyle Kukshtel's [Your Game Is A Harness](https://kylekukshtel.com/ai-harness-engineering-game-development-claude-code).
 
 * Pure transitions `State + Command + Data -> Result<State>` with explicit command, RNG, and rule-data inputs
 * Paged CoW `Timeline` (`fork`, `rewind`, `seek`, `evaluate`, `refold`) with structural page sharing across branches

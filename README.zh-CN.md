@@ -8,7 +8,7 @@
 
 [English](README.md) / [简体中文](README.zh-CN.md)
 
-纯头文件 C++20 确定性仿真库：分页写时复制时间线、`PersistentMap` 子树差分、`Dual<K>` 前向自动微分、Adam 与 MAP-Elites。
+纯头文件 C++20 确定性仿真库：分页写时复制时间线、`PersistentMap` 子树差分、`Dual<K>` 前向自动微分、Adam 与 MAP-Elites。设计参考 Kyle Kukshtel 的 [Your Game Is A Harness](https://kylekukshtel.com/ai-harness-engineering-game-development-claude-code)。
 
 * 纯函数状态转移 `State + Command + Data -> Result<State>`，显式传入指令、随机数与规则数据
 * 分页 CoW `Timeline`（`fork`、`rewind`、`seek`、`evaluate`、`refold`），分支间共享历史页
